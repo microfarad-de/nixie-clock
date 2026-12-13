@@ -155,7 +155,7 @@ void ChronoClass::roundup (void) {
   tenth = 0;
   if (second !=0) second = 0, minute++;
   if (minute > 59) minute = 0, hour++;
-  if (second == 0 && minute == 0) minute = 1;
+  if (hour == 0 && minute == 0 && second == 0) minute = 1;  // at least 1 minute; whole hours stay as set
 }
 
 /*#######################################################################################*/
