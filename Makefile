@@ -57,8 +57,21 @@ clean::
 	./release.sh clean
 .PHONY: clean
 
-# regression tests, see test/Makefile
-# builds the firmware first: the system tests run the ELF
-test: all
-	$(MAKE) -C test
-.PHONY: test
+# regression tests, see test/README.md
+#   make test           unit and simulation tests
+#   make test-unit      host unit tests for ClockLogic (~2 s)
+#   make test-sim       simulation scenarios, test/sim/scenarios (~80 s)
+#   make test-sim-long  long simulation scenarios, test/sim/scenarios/long (~4 min)
+# The simulation targets build the firmware first: they run its ELF.
+test: test-unit test-sim
+
+test-unit:
+	$(MAKE) -C test unit
+
+test-sim: all
+	$(MAKE) -C test system
+
+test-sim-long: all
+	$(MAKE) -C test system-long
+
+.PHONY: test test-unit test-sim test-sim-long

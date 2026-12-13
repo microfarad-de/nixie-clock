@@ -2,10 +2,12 @@
 # Regression tests for the Nixie Clock firmware
 #
 # Targets:
-#   make -C test          run all default test suites (unit, system)
+#   make -C test          unit and system (what `make test` in the repo root runs,
+#                         without building the firmware)
 #   make -C test unit     host unit tests for ClockLogic.cpp (g++, sanitizers)
 #   make -C test system   system tests: firmware ELF on simulated ATmega328P (simavr)
-#   make -C test system-long   slow system tests (sim/scenarios/long, simulated hours)
+#   make -C test system-long   slow system tests (sim/scenarios/long, drift calibration)
+# Repo root equivalents: make test, test-unit, test-sim, test-sim-long.
 #   make -C test clean    remove test build output
 #
 # Options:

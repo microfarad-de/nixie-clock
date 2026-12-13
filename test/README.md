@@ -2,13 +2,13 @@
 
 Two layers, both run from the command line on the Mac:
 
-| Suite | What runs | Command | Time |
-|---|---|---|---|
-| Unit | `ClockLogic.cpp` compiled for the host with `g++`, ASan and UBSan | `make -C test unit` | ~2 s |
-| System | the firmware ELF, unmodified, on a simulated ATmega328P (simavr) with simulated buttons, DCF77 receiver, tubes, power and EEPROM: scenarios in `sim/scenarios/` | `make -C test system` | ~80 s |
-| System, long | same, slow scenarios in `sim/scenarios/long/` (crystal drift calibration, ~37 simulated minutes) | `make -C test system-long` | ~4 min |
+| Suite | What runs | Repo root | In `test/` | Time |
+|---|---|---|---|---|
+| Unit | `ClockLogic.cpp` compiled for the host with `g++`, ASan and UBSan | `make test-unit` | `make -C test unit` | ~2 s |
+| System (simulation) | the firmware ELF, unmodified, on a simulated ATmega328P (simavr) with simulated buttons, DCF77 receiver, tubes, power and EEPROM: scenarios in `sim/scenarios/` | `make test-sim` | `make -C test system` | ~80 s |
+| System, long | same, slow scenarios in `sim/scenarios/long/` (crystal drift calibration, ~37 simulated minutes) | `make test-sim-long` | `make -C test system-long` | ~4 min |
 
-`make test` in the repository root builds the firmware, then runs unit and system (not system-long). `make -C test` runs unit and system without building the firmware; `system` and `system-long` test whatever ELF is in `build-pro-16MHzatmega328/`, so run `make` first after changing firmware code.
+`make test` in the repository root runs unit and system (not long). The root simulation targets build the firmware first; the `make -C test` ones test whatever ELF is in `build-pro-16MHzatmega328/`, so run `make` first after changing firmware code. Options such as `SCENARIOS`, `VERBOSE` and `FILTER` (below) work with both.
 
 ## Setup (once)
 
