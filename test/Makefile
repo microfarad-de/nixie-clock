@@ -65,13 +65,15 @@ system-long: $(SIM_BIN) $(FIRMWARE_ELF)
 $(FIRMWARE_ELF):
 	@echo "Firmware not built: run 'make' in the repository root first" && false
 
-# simavr from the submodule, with the timer fix applied to a copy (the submodule stays clean)
-$(SIMAVR_LIB): sim/simavr-timer.patch | $(BUILD)
+# simavr from the submodule (fork with the timer fixes), built in a copy so that
+# the build output stays in build/; rebuilt when a simavr source changes
+# (also after a submodule update)
+SIMAVR_DEPS := $(wildcard $(SIMAVR_SRC)/simavr/sim/*.[ch] $(SIMAVR_SRC)/simavr/cores/*.[ch])
+$(SIMAVR_LIB): $(SIMAVR_DEPS) | $(BUILD)
 	@test -f $(SIMAVR_SRC)/Makefile || (echo "simavr submodule missing: git submodule update --init test/sim/simavr" && false)
 	rm -rf $(SIMAVR_COPY)
 	mkdir -p $(SIMAVR_COPY)
 	cp -R $(SIMAVR_SRC)/simavr $(SIMAVR_SRC)/Makefile.common $(SIMAVR_COPY)/
-	patch -p1 -d $(SIMAVR_COPY) < sim/simavr-timer.patch
 	$(MAKE) -C $(SIMAVR_COPY)/simavr RELEASE=1 HOMEBREW_PREFIX=$(BREW_PREFIX) config libsimavr
 	cp $(SIMAVR_COPY)/simavr/obj-*/libsimavr.a $@
 

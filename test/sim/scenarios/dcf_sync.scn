@@ -21,7 +21,7 @@ run until display 18:0?:?? max 4min
 
 # The display follows the transmitted time to the second, without lag:
 # syncToDcf sets dcfTime - 1 and restarts Timer1, whose first tick comes at
-# once (hardware behavior, modeled by simavr-timer.patch item 3).
+# once (hardware behavior, modeled by the timer fixes in the simavr fork).
 # DCF time here = simulated time - 1 s + 17:00:00 UTC; the sync happened at
 # the second-0 edge of 17:02 UTC, a few ms ago.
 run 2500ms                       # DCF time 17:02:02.5 = 18:02:02 CET

@@ -19,7 +19,7 @@ brew install libelf
 
 That is all: simavr is built from the submodule, and its source bundles the AVR register headers for its chip models, so no AVR toolchain is needed for it (the firmware itself is built with the Arduino IDE's avr-gcc as usual). A Homebrew `simavr` package is not needed and not used. Without a Homebrew avr-gcc, simavr's Makefile prints "Please install avr-gcc"; that warning is harmless here (avr-gcc is only needed for simavr's own example firmware, which is not built).
 
-`test/Makefile` copies the submodule to `test/build/simavr`, applies `sim/simavr-timer.patch` and builds `libsimavr.a` from the copy; the submodule itself stays unmodified. The patch is needed because simavr 1.8 runs phase correct PWM timers (TimerOne, TimerTwo) at twice the real interrupt rate, so the clock would run 2x fast, and it misses the immediate tick after a timer restart that the DCF77 sync relies on (the patch header explains each fix).
+The submodule is a fork of upstream simavr, `github.com/microfarad-de/simavr`, branch `timer-fixes`: upstream master plus two timer fixes (one commit each, the commit messages explain them). Upstream simavr runs phase correct PWM timers (TimerOne, TimerTwo) at twice the real interrupt rate, so the clock would run 2x fast, and it misses the immediate tick after a timer restart that the DCF77 sync relies on. `test/Makefile` copies the submodule to `test/build/simavr` (so the build output stays out of the submodule) and builds `libsimavr.a` there; it rebuilds when a simavr source file changes, e.g. after `git submodule update`.
 
 ## Unit tests
 
@@ -163,5 +163,5 @@ A bug fix in firmware behavior (not only `ClockLogic`) gets a scenario that fail
 
 - `Settings_t` field offsets are hard-coded in `sim/board.c`; update them when the struct changes (`setting` fails if the reset code is not at its offset).
 - Deep sleep (supercapacitor below threshold, watchdog interrupt time keeping) is not covered yet.
-- Timer behavior that simavr 1.8 gets wrong and `sim/simavr-timer.patch` fixes: phase correct PWM periods (2x too fast), unmapped Timer2 modes 1 and 5, and the immediate overflow after stopping a timer, writing TCNT = 0 and starting it (which `syncToDcf` relies on; checked on hardware). The patch header explains each.
+- Timer behavior that upstream simavr gets wrong and the fork's `timer-fixes` branch fixes: phase correct PWM periods (2x too fast), and the immediate overflow after stopping a timer, writing TCNT = 0 and starting it (which `syncToDcf` relies on; checked on hardware). Upstream fixed the unmapped Timer2 modes 1 and 5 itself (2026-08). Other simavr behavior is upstream's.
 - simavr's sleep callback waits in real time; `board.c` replaces it, so power save mode does not slow the simulation down.

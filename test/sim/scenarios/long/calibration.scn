@@ -7,7 +7,7 @@
 # +200 ppm * 64,000,000 = +12,800 (default 64,000,000 = 1 s).
 #
 # Needs the immediate Timer1 tick after syncToDcf's stop / TCNT1 = 0 / start
-# (simavr-timer.patch item 3): without it the clock runs 1 s behind after each
+# (timer fix in the simavr fork): without it the clock runs 1 s behind after each
 # sync and the result is 63,982,324 (an offset of -580 ms instead of +420 ms).
 
 run 1s

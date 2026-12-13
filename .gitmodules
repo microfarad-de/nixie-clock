@@ -25,4 +25,5 @@
 	url = ssh://git@github.com/sudar/Arduino-Makefile
 [submodule "test/sim/simavr"]
 	path = test/sim/simavr
-	url = https://github.com/buserror/simavr.git
+	url = ssh://git@github.com/microfarad-de/simavr
+	branch = timer-fixes
