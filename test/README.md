@@ -1,4 +1,4 @@
-# Regression tests
+# Regression Tests
 
 Two layers, both run from the command line on the Mac:
 
@@ -6,7 +6,7 @@ Two layers, both run from the command line on the Mac:
 |---|---|---|---|---|
 | Unit | `ClockLogic.cpp` compiled for the host with `g++`, ASan and UBSan | `make test-unit` | `make -C test unit` | ~2 s |
 | System (simulation) | the firmware ELF, unmodified, on a simulated ATmega328P (simavr) with simulated buttons, DCF77 receiver, tubes, power and EEPROM: scenarios in `sim/scenarios/` | `make test-sim` | `make -C test system` | ~80 s |
-| System, long | same, slow scenarios in `sim/scenarios/long/` (crystal drift calibration, ~37 simulated minutes) | `make test-sim-long` | `make -C test system-long` | ~4 min |
+| System, long | same, slow scenarios in `sim/scenarios/long/`: crystal drift calibration (~37 simulated minutes) and the stopwatch limit of 1:59:59.9 (2 simulated hours) | `make test-sim-long` | `make -C test system-long` | ~13 min |
 
 `make test` in the repository root runs unit and system (not long). The root simulation targets build the firmware first; the `make -C test` ones test whatever ELF is in `build-pro-16MHzatmega328/`, so run `make` first after changing firmware code. Options such as `SCENARIOS`, `VERBOSE` and `FILTER` (below) work with both.
 
