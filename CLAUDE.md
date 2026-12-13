@@ -6,7 +6,7 @@ DCF77 radio-controlled 6-tube (IN-8-2) Nixie clock. Arduino C++ for an ATmega328
 
 - `nixie-clock.ino` - everything central: `setup()`/`loop()`, Timer1/Timer2 ISRs, DCF77 sync and drift calibration, EU DST, settings (`Settings_t` + `SettingsLut`), menu state machine, power saving.
 - `ClockLogic.{h,cpp}` - hardware-free pure logic used by the `.ino` (EU DST rule and hourly guard, calendar helpers, blanking window, DCF acceptance, drift calibration, timer fractions). Only `<stdint.h>`, no Arduino includes, so it compiles on the host.
-- `test/` - host unit tests for `ClockLogic` (see Tests). Not compiled into the firmware.
+- `test/` - regression tests (see Tests and `test/README.md`): host unit tests for `ClockLogic`, and `test/sim/` system tests that run the firmware ELF in simavr (`test/sim/simavr` submodule plus `simavr-timer.patch`, harness `board.c`/`dcf.c`/`scenario.c`, scenarios `scenarios/*.scn`). Not compiled into the firmware.
 - `Nixie.{h,cpp}` - multiplexed display driver (K155ID1 BCD decoder, 6 anodes, commas). `Nixie.refresh()` must be called often.
 - `Brightness.{h,cpp}` - light-sensor auto-dimming, brightness LUT in EEPROM, boost pin.
 - `Features.{h,cpp}` - `BuzzerClass`, `AlarmClass`, `CdTimerClass`, `StopwatchClass`, `ChronoClass`.
@@ -24,11 +24,13 @@ DCF77 radio-controlled 6-tube (IN-8-2) Nixie clock. Arduino C++ for an ATmega328
 
 ## Tests
 
-- `make test` (or `make -C test`) builds and runs the host unit tests with the Mac's `g++`, `-Werror` and ASan/UBSan. `make -C test unit FILTER=dst` runs only tests whose name contains `dst`. Takes about 2 s.
+- `make test` builds the firmware, then runs the unit and system tests. Parts: `make -C test unit` (host `g++`, `-Werror`, ASan/UBSan, about 2 s; `FILTER=dst` runs only tests whose name contains `dst`), `make -C test system` (all `test/sim/scenarios/*.scn` in parallel, about a minute; `SCENARIOS=...`, `VERBOSE=1`, `FIRMWARE_ELF=...`), `make -C test system-long` (`scenarios/long/`, simulated hours).
+- System test setup: `git submodule update --init test/sim/simavr` and `brew install simavr` (for libelf and avr-libc headers; the brew simavr itself runs the timers 2x fast, the patched copy in `test/build/simavr` does not). Scenario commands are documented in `test/README.md`.
 - Framework: `test/test.h` (`TEST`, `CHECK`, `CHECK_EQ`), runner `test/main.cpp`, one `test/test_<area>.cpp` per area, picked up by wildcard.
 - `test/reference.h` holds verbatim copies of the pre-refactor firmware logic (commit `fae7b73`) as oracles; the tests prove `ClockLogic` matches them exhaustively. Do not change behavior there; it documents the old code.
-- Rules: new pure logic goes into `ClockLogic` with a unit test; a bug fix gets a regression test that fails without the fix. After changing firmware code run both `make test` and `make` and report the flash/RAM delta.
-- The firmware itself (ISRs, menu, display, DCF decoding) is not covered by unit tests; verify it on hardware or with `SERIAL_DEBUG`.
+- Rules: new pure logic goes into `ClockLogic` with a unit test; a fix of firmware behavior (menu, display, DCF, power, EEPROM) gets a `.scn` scenario that fails without the fix. After changing firmware code run `make test` and report the flash/RAM delta.
+- Changing `Settings_t` layout: update `settingsLayout` in `test/sim/board.c`.
+- Not covered by the simulation: analog behavior (brightness PWM levels, real DCF77 noise), deep sleep, upload/bootloader. Verify those on hardware or with `SERIAL_DEBUG`.
 
 ## Conventions and gotchas
 
@@ -37,7 +39,7 @@ DCF77 radio-controlled 6-tube (IN-8-2) Nixie clock. Arduino C++ for an ATmega328
 - RAM and flash are tight: use `F("...")` for strings, avoid `String`, `float` and heap allocation.
 - `Settings_t` is stored raw in EEPROM at address 0, and the brightness LUT follows it. Changing the struct layout or size invalidates stored data and moves `EEPROM_BRIGHTNESS_ADDR`. Add new fields by consuming a `reserved*` slot, keep the size unchanged, and add a `SettingsLut` entry (id digits, min, max, default) if it is user-editable. Bump `SETTINGS_LUT_SIZE` when adding entries.
 - `SettingsLut` values are `int8_t`; bools are stored as 0/1.
-- Time: `G.systemTime` is UTC; `G.localTm` is the local time derived via `convertToLocalTime()` (time zone + DST). DST is automatic EU only (`dstAutoAdjustEU` -> `dstUpdateEU`, time zones 0..2) when `Settings.dstEnabled == 2`. The `dstAdjusted` guard (`dstOnHourChange` in `ClockLogic.cpp`) prevents the October change from flipping back; do not remove it (tests `dst_autumn_*` cover it).
+- Time: `G.systemTime` is UTC; `G.localTm` is the local time derived via `convertToLocalTime()` (time zone + DST). DST is automatic EU only (`dstAutoAdjustEU` -> `dstUpdateEU`, time zones 0..2) when `Settings.dstEnabled == 2`. The `dstAdjusted` guard (`dstOnHourChange` in `ClockLogic.cpp`) prevents the October change from flipping back; do not remove it (unit tests `dst_autumn_*` and scenario `dst_autumn.scn` cover it).
 - DCF sync is weekly (`DCF_SYNC_WDAY`/`DCF_SYNC_HOUR`) or hourly while `G.manuallyAdjusted`. Crystal drift calibration (`timerCalibrate`) only runs when the gap since the last sync is over 30 min.
 - Menu enums in `MenuState_e` come in `_E` (entry) / non-`_E` pairs and the code relies on their exact order; do not reorder.
 - Style: 2-space indent, `Type name (args)` with a space before the parenthesis, each function followed by a `/*********/` separator, section banners in `/***** ... *****/` blocks.

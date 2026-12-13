@@ -1,0 +1,28 @@
+# Display blanking with the default first profile: weekdays 08:00-17:00
+#
+# Monday 2026-12-14. The rules themselves (modes, wrap-around, weekends) are
+# covered exhaustively by the unit tests; this checks that the display
+# actually goes dark and comes back.
+
+# A cold start syncs on the second complete frame: 2-3 min after the signal
+# starts (2 only if it starts right after boot). Start 4 min before the hour.
+
+# start of the window: 07:59 -> 08:00 CET
+run 1s
+dcf 2026-12-14 06:56:00 UTC
+run until display 07:5?:?? max 4min
+nodcf
+run until display 07:59:59 max 2min
+run 1500ms
+expect display --:--:--
+run 5s
+expect display --:--:--
+
+# end of the window: 16:59 -> 17:00 CET. The display stays dark while the
+# clock syncs, so wait for 17:00 directly.
+reboot
+run 2500ms
+expect display 01:00:0?          # boot time 01:00 Monday is outside the window
+dcf 2026-12-14 15:56:00 UTC
+run until display --:--:-- max 4min   # synced into 16:5x: blanked
+run until display 17:00:0? max 4min

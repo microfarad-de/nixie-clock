@@ -1,0 +1,33 @@
+# Alarm clock: enable it in the alarm display, it rings at the set time,
+# mode snoozes it, a long mode press stops it
+#
+# Monday 2026-12-14, alarm 18:05 on weekdays (mode 5).
+
+run 1s
+setting alarmHour 18
+setting alarmMinute 5
+reboot
+dcf 2026-12-14 17:00:00 UTC
+run until display 18:0?:?? max 4min
+nodcf
+
+press plus                       # date
+press plus                       # week
+press plus                       # alarm
+expect display 18:05:-0
+press plus 800ms                 # long plus: toggle the alarm on (last mode: weekdays)
+expect display 18:05:-5
+expect comma 0 on
+press mode                       # back to the time display
+expect display 18:0?:??
+expect buzzer off
+
+run until display 18:05:0? max 4min
+run 1s
+expect buzzer on
+press mode                       # snooze
+run 2s
+expect buzzer off
+press mode 800ms                 # long mode: stop the alarm
+run 2s
+expect buzzer off

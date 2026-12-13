@@ -1,0 +1,26 @@
+# Settings survive a full power cycle: a power loss writes the settings to
+# EEPROM, and a cold boot afterwards loads them again.
+#
+# Uses the alarm on/off state, which is changed from the alarm display and
+# is not written to EEPROM until the next write-back.
+
+run 2s
+press plus                       # date
+press plus                       # week
+press plus                       # alarm
+expect display 06:45:-0
+press plus 800ms                 # long plus: alarm on (weekdays)
+expect display 06:45:-5
+press mode
+expect display 01:00:??
+
+power off                        # powerSave() writes the settings to EEPROM
+run 2s
+reboot                           # supercapacitor empty: cold boot, EEPROM kept
+power on
+run 2s
+expect display 01:00:0?          # boot time again: this was a cold boot
+press plus
+press plus
+press plus
+expect display 06:45:-5          # alarm still on

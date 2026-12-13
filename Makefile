@@ -58,6 +58,7 @@ clean::
 .PHONY: clean
 
 # regression tests, see test/Makefile
-test:
+# builds the firmware first: the system tests run the ELF
+test: all
 	$(MAKE) -C test
 .PHONY: test

@@ -1,0 +1,44 @@
+Fix phase correct PWM timer timing in simavr 1.8
+
+simavr counts up only in the phase correct and phase & frequency correct
+PWM modes, so the overflow interrupt fires every (TOP + 1) timer clocks
+instead of every 2 * TOP clocks: Timer1 in WGM mode 8 (TimerOne library)
+runs twice as fast as on hardware. ATmega48/88/168/328 Timer2 modes 1 and 5
+(TimerTwo library uses mode 5) are not mapped at all, which yields TOP = 0.
+
+Applied by test/Makefile to a copy of the test/sim/simavr submodule (v1.8).
+
+diff --git a/simavr/cores/sim_megax8.h b/simavr/cores/sim_megax8.h
+index af2f55b..0dafa06 100644
+--- a/simavr/cores/sim_megax8.h
++++ b/simavr/cores/sim_megax8.h
+@@ -299,6 +299,8 @@ const struct mcu_t SIM_CORENAME = {
+ 		.wgm = { AVR_IO_REGBIT(TCCR2A, WGM20), AVR_IO_REGBIT(TCCR2A, WGM21), AVR_IO_REGBIT(TCCR2B, WGM22) },
+ 		.wgm_op = {
+ 			[0] = AVR_TIMER_WGM_NORMAL8(),
++			[1] = AVR_TIMER_WGM_FCPWM8(),	// phase correct PWM, TOP = 0xFF
++			[5] = AVR_TIMER_WGM_OCPWM(),	// phase correct PWM, TOP = OCR2A
+ 			[2] = AVR_TIMER_WGM_CTC(),
+ 			[3] = AVR_TIMER_WGM_FASTPWM8(),
+ 			[7] = AVR_TIMER_WGM_OCPWM(),
+diff --git a/simavr/sim/avr_timer.c b/simavr/sim/avr_timer.c
+index ea35dd5..885c843 100644
+--- a/simavr/sim/avr_timer.c
++++ b/simavr/sim/avr_timer.c
+@@ -461,10 +461,15 @@ avr_timer_configure(
+ 	uint8_t use_ext_clock = as2 || (p->ext_clock_flags & AVR_TIMER_EXTCLK_FLAG_TN);
+ 	uint8_t virt_ext_clock = use_ext_clock && (p->ext_clock_flags & AVR_TIMER_EXTCLK_FLAG_VIRT);
+
++	// phase correct and phase & frequency correct PWM count up to TOP and back
++	// down to BOTTOM: one period is 2 * TOP timer clocks, not TOP + 1
++	uint8_t dual_slope = p->wgm_op_mode_kind == avr_timer_wgm_pwm ||
++			p->wgm_op_mode_kind == avr_timer_wgm_fc_pwm;
++
+ 	if (!use_ext_clock) {
+ 		if (prescaler != 0)
+ 			resulting_clock = (float)avr->frequency / prescaler;
+-		p->tov_cycles = prescaler * (top+1);
++		p->tov_cycles = dual_slope ? prescaler * 2 * top : prescaler * (top+1);
+ 		p->tov_cycles_fract = 0.0f;
+ 		tov_cycles_exact = p->tov_cycles;
+ 	} else {

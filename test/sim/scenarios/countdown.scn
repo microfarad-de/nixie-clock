@@ -1,0 +1,24 @@
+# Countdown timer (Timer2 path) and its alarm
+#
+# Display: HH:MM:SS, default 00:05:00. Mode short press twice in the time
+# display opens the timer (time -> stopwatch -> timer), minus decreases the
+# minutes, long mode starts it. At zero the buzzer plays and the tubes blink.
+
+run 2s
+press mode                       # stopwatch
+press mode                       # countdown timer
+expect display 00:05:00
+press minus
+press minus
+press minus
+press minus
+expect display 00:01:00
+press mode 800ms                 # start
+run 30s
+expect display 00:00:3?
+run until display 00:00:01 max 40s
+run 1500ms
+expect buzzer on
+press mode                       # stops the timer alarm
+run 2s
+expect buzzer off

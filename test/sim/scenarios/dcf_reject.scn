@@ -1,0 +1,12 @@
+# Faulty DCF77 frames must not change the time
+#
+# Frames with a wrong minute parity bit are rejected by the decoder; the
+# clock keeps its boot time. A valid signal afterwards syncs normally.
+
+run 1s
+dcf 2026-12-14 17:00:00 UTC badparity
+run 5min
+expect display 01:05:0?          # still counting from the 2001 boot time
+
+dcf 2026-12-14 17:10:00 UTC      # valid frames from now on
+run until display 18:1?:?? max 4min

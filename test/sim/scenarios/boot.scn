@@ -1,0 +1,19 @@
+# Power-up with blank EEPROM: default settings, clock counts in real time
+#
+# The firmware boots at 2001-01-01 00:00:00 UTC; with the default time zone
+# (+1, CET, January = no DST) the display shows 01:00:00.
+
+run 1500ms
+expect display 01:00:0?
+run until display 01:00:10 max 15s
+
+# one simulated minute advances the clock by exactly one minute
+run 60s
+expect display 01:01:10
+
+# five minutes, still exact (no Timer1 drift in the simulation)
+run 4min
+expect display 01:05:10
+
+# DCF77 is enabled by default; without a signal the clock keeps running
+expect display 01:05:1?

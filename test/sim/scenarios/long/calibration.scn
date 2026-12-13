@@ -1,0 +1,30 @@
+# Crystal drift calibration (timerCalibrate)
+#
+# The DCF77 time base runs 200 ppm slower than the simulated crystal, which is
+# the same as a crystal running 200 ppm fast. The first sync after power-up
+# (cold start) only sets the time. A second sync more than 30 min later
+# measures the offset and corrects Settings.timerPeriod by about
+# +200 ppm * 64,000,000 = +12,800 (default 64,000,000 = 1 s).
+#
+# KNOWN FAILURE (2026-12-13): the firmware stores 63,982,324 (-17,676), i.e. it
+# measures an offset of about -580 ms instead of +420 ms: 1 s too little. After a
+# sync, syncToDcf sets dcfTime - 1 and restarts Timer1 expecting an immediate
+# tick; in simavr the first tick comes one full second later, so the clock runs
+# 1 s behind DCF77 until the next sync and calibration counts that second as
+# drift. Open question: does the real ATmega328P raise the Timer1 overflow at
+# once after TCNT1 = 0 (then this is a simavr artifact) or not (then it is a
+# firmware bug: about -1.65 ppm bias per weekly calibration and a 1 s late display)?
+
+run 1s
+dcf 2026-12-14 17:00:00 UTC drift 200
+run until display 18:0?:?? max 4min   # first sync: cold start, no calibration
+run 32min                             # the clock gains about 0.4 s on DCF77
+
+press plus                            # date display
+press plus 800ms                      # long plus: start a DCF77 sync now
+press mode                            # back to the time display
+run 3min                              # second sync: calibrates
+
+power off                             # powerSave() writes the settings to EEPROM
+run 1s
+expect setting timerPeriod 64012000 64013600

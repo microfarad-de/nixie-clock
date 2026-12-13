@@ -1,0 +1,28 @@
+# Nightly write-back: at 01:00 local time the settings are written to EEPROM
+#
+# A setting changed outside the settings menu (the alarm on/off state) lives
+# only in RAM until then. After 01:00 it must survive a reset without the
+# power-loss write-back (reboot without power off).
+#
+# Tuesday 2026-12-15 00:00 CET = 2026-12-14 23:00 UTC.
+
+run 1s
+dcf 2026-12-14 23:55:00 UTC
+run until display 00:5?:?? max 4min
+nodcf
+
+press plus                       # date
+press plus                       # week
+press plus                       # alarm
+press plus 800ms                 # long plus: alarm on
+expect display 06:45:-5
+press mode
+
+run until display 01:00:0? max 4min
+run 5s
+reboot                           # reset without powerSave(): only the nightly write-back saved it
+run 2s
+press plus
+press plus
+press plus
+expect display 06:45:-5

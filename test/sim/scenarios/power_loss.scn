@@ -1,0 +1,16 @@
+# External power loss: the tubes go off, the clock keeps time on the
+# supercapacitor (light sleep, Timer1 wakes the CPU every second), and the
+# display comes back with the correct time when power returns.
+
+run 5s
+expect display 01:00:0?
+power off                        # A6 = 0 V and the DCF77 receiver output drops LOW
+run 200ms
+expect display --:--:--
+run 30s
+expect display --:--:--
+power on
+run 1500ms
+expect display 01:00:3?          # 36 s since boot, no time lost
+run 10s
+expect display 01:00:4?
