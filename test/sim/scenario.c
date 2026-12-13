@@ -210,6 +210,14 @@ static int execute (const Ctx *c, int argc, char **argv) {
       if (board_boost () == want) return 0;
       return fail (c, "expected brightness boost %s%s", argv[2], "");
     }
+    if (argc == 4 && !strcmp (argv[1], "pin")) {
+      // pin configuration from DDRx/PORTx: unused pins must be input-pullup (no floating inputs)
+      static const char *names[] = { "input", "input-pullup", "output" };
+      int mode = board_pin_mode (argv[2]);
+      if (mode < 0) return fail (c, "unknown pin '%s' (D0..D13, A0..A5)%s", argv[2], "");
+      if (!strcmp (argv[3], names[mode])) return 0;
+      return fail (c, "expected pin %s to be %s", argv[2], argv[3]);
+    }
     if ((argc == 4 || argc == 5) && !strcmp (argv[1], "setting")) {
       int32_t value;
       int rv = board_setting_read (argv[2], &value);
@@ -221,7 +229,7 @@ static int execute (const Ctx *c, int argc, char **argv) {
       snprintf (a, sizeof a, "%ld", (long)value);
       return fail (c, "setting %s in EEPROM is %s, outside the expected range", argv[2], a);
     }
-    return fail (c, "usage: expect display <pattern> | comma <tube> on|off | buzzer on|off | brightness <min%%> <max%%> | boost on|off | setting <name> <min> [<max>]%s%s", "", "");
+    return fail (c, "usage: expect display <pattern> | comma <tube> on|off | buzzer on|off | brightness <min%%> <max%%> | boost on|off | pin <pin> input|input-pullup|output | setting <name> <min> [<max>]%s%s", "", "");
   }
 
   // press <button> [duration] | hold <button> | release <button>

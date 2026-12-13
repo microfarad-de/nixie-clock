@@ -47,6 +47,8 @@ int      board_buzzer_active (uint64_t withinMs);   // buzzer pin was high withi
 int      board_brightness (uint64_t windowMs, double *percent);  // anode on-time share over the next
                                                     // windowMs (simulates it); 0 ok, -1 CPU stopped
 int      board_boost (void);                        // brightness boost pin (PD0) high
+enum { PIN_INPUT, PIN_INPUT_PULLUP, PIN_OUTPUT };
+int      board_pin_mode (const char *pin);          // D0..D13, A0..A5: PIN_INPUT/_PULLUP/_OUTPUT, -1 unknown
 int      board_eeprom_save (const char *path);      // dump the 1 KB EEPROM to a file (0 ok)
 int      board_eeprom_load (const char *path);      // load the EEPROM from a file (0 ok)
 void     board_reboot (void);                       // power-on reset keeping the EEPROM

@@ -133,6 +133,11 @@
 #define EXTPWR_APIN    A6  // measures external power voltage
 #define VOLTAGE_APIN   A7  // measures the retention super capacitor voltage
 
+// unused pins: inputs with pull-ups, never left floating
+// (a floating input picks up noise, toggles its input buffer and draws current)
+#define UNUSED0_PIN    A4
+#define UNUSED1_PIN    A5
+
 // various constants
 #define TIMER1_DIVIDER         64            // (Timer1 period) = TIMER_DEFAULT_PERIOD / TIMER1_DIVIDER
 #define TIMER2_DIVIDER         40            // (Timer2 period) = (Timer1 period) / TIMER2_DIVIDER
@@ -335,6 +340,10 @@ void setup() {
   uint8_t i;
   MCUSR = 0;      // clear MCU status register
   wdt_disable (); // and disable watchdog
+
+  // unused pins must not float
+  pinMode (UNUSED0_PIN, INPUT_PULLUP);
+  pinMode (UNUSED1_PIN, INPUT_PULLUP);
 
 #ifdef SERIAL_DEBUG
   // initialize serial port

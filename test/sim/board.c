@@ -23,6 +23,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "sim.h"
 #include "sim_elf.h"
@@ -294,6 +295,32 @@ int board_brightness (uint64_t windowMs, double *percent) {
   if (board_run_until (c0 + windowMs * (SIM_FREQUENCY / 1000))) return -1;
   *percent = 100.0 * (double)(anodeHighCycles - h0) / (double)(board_cycle () - c0);
   return 0;
+}
+
+
+/*
+ * Configuration of an Arduino pin, read from the port registers (DDRx, PORTx):
+ * D0..D7 = PD0..7, D8..D13 = PB0..5, A0..A5 = PC0..5 (A6/A7 are analog only).
+ * Returns PIN_INPUT, PIN_INPUT_PULLUP, PIN_OUTPUT, or -1 for an unknown pin name.
+ */
+int board_pin_mode (const char *pin) {
+  int addrDdr, bit;
+  if ((pin[0] == 'D' || pin[0] == 'd') && pin[1]) {
+    int n = atoi (pin + 1);
+    if (n < 0 || n > 13) return -1;
+    if (n <= 7) { addrDdr = 0x2A; bit = n; }       // DDRD
+    else        { addrDdr = 0x24; bit = n - 8; }   // DDRB
+  }
+  else if ((pin[0] == 'A' || pin[0] == 'a') && pin[1]) {
+    int n = atoi (pin + 1);
+    if (n < 0 || n > 5) return -1;
+    addrDdr = 0x27; bit = n;                       // DDRC
+  }
+  else return -1;
+  int ddr  = (avr->data[addrDdr] >> bit) & 1;
+  int port = (avr->data[addrDdr + 1] >> bit) & 1;  // PORTx follows DDRx in the data space
+  if (ddr) return PIN_OUTPUT;
+  return port ? PIN_INPUT_PULLUP : PIN_INPUT;
 }
 
 

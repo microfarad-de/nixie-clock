@@ -93,6 +93,7 @@ FAIL  dst_spring.scn (simulated 245 s in 24.0 s)
 
 | Scenario | Checks |
 |---|---|
+| `pins.scn` | every Arduino pin is configured: unused A4/A5 are inputs with pull-up (no floating pins), the used pins are outputs or inputs as wired, also in power save |
 | `boot.scn` | blank EEPROM boots with defaults; the clock counts exactly one second per simulated second |
 | `dcf_sync.scn` | DCF77 sets the time on the second complete frame; the comma of tube 1 follows the pulses while syncing and goes off after; the display matches DCF77 to the second |
 | `dcf_reject.scn` | frames with bad parity leave the time unchanged; a valid signal afterwards syncs |
@@ -169,6 +170,7 @@ Check (the checkpoints; a mismatch fails the scenario):
 | `expect buzzer on\|off` | the buzzer pin was active / inactive within the last second |
 | `expect brightness <min> <max>` | the anode on-time share (percent) over the next 200 ms, which this command simulates, is in the range (`-v` prints the value) |
 | `expect boost on\|off` | the brightness boost pin is high / low now |
+| `expect pin <D0..D13\|A0..A5> input\|input-pullup\|output` | the pin is configured that way now (from `DDRx`/`PORTx`) |
 | `expect setting <name> <min> [<max>]` | the `Settings_t` field in EEPROM is in the range (the firmware writes RAM settings back at 01:00 and on power loss) |
 
 ### Adding a scenario

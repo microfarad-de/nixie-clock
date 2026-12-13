@@ -36,6 +36,7 @@ DCF77 radio-controlled 6-tube (IN-8-2) Nixie clock. Arduino C++ for an ATmega328
 
 - Cooperative loop, no RTOS: keep `loop()` steps short and keep calling `Nixie.refresh()` between steps, otherwise the display flickers. Never block (no `delay()`).
 - Shared state with ISRs: `G.timer1TickFlag`, `timer2*Counter`, system time. Use `volatile`, and `cli()/sei()` around multi-byte writes (see `syncToDcf`).
+- No pin is left uninitialized: unconnected pins are `INPUT_PULLUP` (`UNUSED0_PIN`/`UNUSED1_PIN` = A4/A5, set at the start of `setup()`), so they do not float and draw current. When a pin's use changes, update the `#define`s and `test/sim/scenarios/pins.scn`, which checks every pin.
 - RAM and flash are tight: use `F("...")` for strings, avoid `String`, `float` and heap allocation.
 - `Settings_t` is stored raw in EEPROM at address 0, and the brightness LUT follows it. Changing the struct layout or size invalidates stored data and moves `EEPROM_BRIGHTNESS_ADDR`. Add new fields by consuming a `reserved*` slot, keep the size unchanged, and add a `SettingsLut` entry (id digits, min, max, default) if it is user-editable. Bump `SETTINGS_LUT_SIZE` when adding entries.
 - `SettingsLut` values are `int8_t`; bools are stored as 0/1.

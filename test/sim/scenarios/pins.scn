@@ -1,0 +1,38 @@
+# Pin configuration: no Arduino pin is left floating
+#
+# A floating input picks up noise and toggles its input buffer, which draws
+# current; that matters most on the supercapacitor in power save. Unconnected
+# pins must be inputs with the internal pull-up. Used pins: tube anodes, BCD
+# and comma, buzzer (D1) and brightness boost (D0) are outputs; the DCF77
+# receiver (D3) drives its pin; A0..A3 read the light sensor and the buttons
+# through external circuits (a pull-up would falsify the voltage). A6/A7
+# (external power, supercapacitor voltage) are analog-only pins and have no
+# configuration to check.
+
+run 2s
+expect pin A4 input-pullup       # unused
+expect pin A5 input-pullup       # unused
+expect pin D0 output             # brightness boost
+expect pin D1 output             # buzzer
+expect pin D2 output             # anode tube 5
+expect pin D3 input              # DCF77 receiver
+expect pin D4 output             # anode tube 4
+expect pin D5 output             # BCD bit 2
+expect pin D6 output             # BCD bit 1
+expect pin D7 output             # anode tube 3
+expect pin D8 output             # BCD bit 3
+expect pin D9 output             # BCD bit 0
+expect pin D10 output            # anode tube 2
+expect pin D11 output            # anode tube 1
+expect pin D12 output            # anode tube 0
+expect pin D13 output            # comma
+expect pin A0 input              # light sensor
+expect pin A1 input              # button minus
+expect pin A2 input              # button mode
+expect pin A3 input              # button plus
+
+power off                        # power save on the supercapacitor: same configuration
+run 5s
+expect pin A4 input-pullup
+expect pin A5 input-pullup
+expect pin D3 input
