@@ -2,14 +2,11 @@
 # the brightness LUT in EEPROM, and the brightness boost
 #
 # Brightness = share of time a tube anode is on (expect brightness, measured
-# over 200 ms): at most ~88% (2680 of 3000 µs per tube slot). Brightness values
-# 0..99 map to the on-time exponentially (Nixie.cpp onDurationLut, ~5% per
-# step; the lowest ~20 values are limited to ~21-85 µs by the timing
-# resolution), so value 50 is only ~7.5%. Long plus/minus in the time display
+# over 200 ms): at most ~88% (2680 of 3000 µs per tube slot), linear in the
+# brightness value (27 µs per step of 99). Long plus/minus in the time display
 # changes the LUT entry of the current light level by one step every 50 ms;
 # with auto-adjustment on (default) the other entries follow, 1..4 steps per
-# entry. With boost on, values 100..108 switch the boost pin on and drive
-# step value - 9 (BOOST_STEPS).
+# entry. With boost on, values 100..133 switch the boost pin on.
 #
 # Light sensor circuit: photoresistor from A0 to ground, 67 kOhm pull-up to
 # 5 V. Bright light (low resistance) pulls A0 towards 0 V, darkness towards
@@ -25,39 +22,39 @@ run 3s
 release minus
 run 500ms
 expect display 01:00:3?          # a long press does not switch the display mode
-expect brightness 6 9            # about 50 of 99: ~235 µs
+expect brightness 38 48          # about 50 of 99
 
 adc A0 5000                      # dark room: dimmer end of the LUT
 run 30s
-expect brightness 1.2 2.4
+expect brightness 12 18
 adc A0 0                         # bright room: brighter end, capped at the maximum
 run 30s
 expect brightness 85 90
 adc A0 2500                      # back: the adjusted entry again
 run 30s
-expect brightness 6 9
+expect brightness 38 48
 
 power off                        # powerSave() also writes the brightness LUT to EEPROM
 run 2s
 reboot                           # cold boot
 power on
 run 30s
-expect brightness 6 9            # the LUT survived
+expect brightness 38 48          # the LUT survived
 
 setting brightnessBoost 1
 reboot
 run 30s
-expect brightness 6 9
+expect brightness 38 48
 expect boost off
-hold plus                        # long plus: past 99 the boost takes over, up to 108
+hold plus                        # long plus: past 99 the boost takes over
 run 4s
 release plus
 run 500ms
 expect boost on
-expect brightness 85 90          # 108 with boost: step 99, the boost circuit adds the rest
+expect brightness 68 82          # boost on, PWM = value - 34
 hold minus
 run 2s
 release minus
 run 500ms
-expect boost off                 # 108 - 30 = 78: below 100 again
-expect brightness 26 36          # step 78: ~970 µs
+expect boost off                 # below 100 again
+expect brightness 72 86

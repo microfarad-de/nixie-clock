@@ -128,7 +128,7 @@ By design: the calendar week is `week_of_year () + 1` (avr-libc), not ISO 8601; 
 
 | Hardware | Simulation |
 |---|---|
-| Tubes | Anodes (pins 12, 11, 10, 7, 4, 2), BCD (9, 6, 5, 8) and comma (13) are watched; each tube's digit is latched when its anode goes high. A tube not lit for 40 ms is dark. Brightness = share of time an anode is high (the firmware shortens the on-time within each 3 ms tube slot; at most ~88%). Brightness values 0..99 map exponentially to the on-time (`onDurationLut` in `Nixie.cpp`, ~5% per step); the lowest ~20 values reach only ~21-85 µs in coarse steps (4 µs `micros ()` resolution and the polling main loop). |
+| Tubes | Anodes (pins 12, 11, 10, 7, 4, 2), BCD (9, 6, 5, 8) and comma (13) are watched; each tube's digit is latched when its anode goes high. A tube not lit for 40 ms is dark. Brightness = share of time an anode is high (the firmware shortens the on-time within each 3 ms tube slot; at most ~88%). Brightness values 0..99 map linearly to the on-time (27 µs per step); values 0..2 all give the ~21 µs floor of the polling main loop. |
 | Brightness boost | Pin 0 (PD0) is watched |
 | Buttons mode/plus/minus | A2/A3/A1 at 0 V (pressed) or 5 V, driven both as digital level (the firmware reads them as digital inputs, debounced over ~20 ms by `Button.read ()`) and as voltage (older firmware read them with the ADC) |
 | DCF77 receiver | Pin 3: complete DCF77 frames (time of the next minute, CET/CEST computed independently by the EU rule, parity bits), 100/200 ms pulses, no pulse in second 59 |
