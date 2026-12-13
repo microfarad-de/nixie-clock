@@ -1056,7 +1056,8 @@ void syncToDcf (void) {
 void timerCalibrate (time_t measDuration, int32_t timeOffsetMs) {
   int32_t drift;
 
-  drift = (timeOffsetMs * 1000 * TIMER1_DIVIDER) / (int32_t)measDuration;
+  // 64-bit intermediate: timeOffsetMs * 1000 * TIMER1_DIVIDER overflows int32_t beyond ~33.5 s
+  drift = (int32_t)(((int64_t)timeOffsetMs * 1000 * TIMER1_DIVIDER) / (int32_t)measDuration);
 
   Settings.timerPeriod += drift;
   timerCalculate ();
