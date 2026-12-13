@@ -1,0 +1,92 @@
+# Manual time and date setting: the limits and wrap-arounds set_time.scn
+# does not reach
+#
+# No DCF77: boot time Monday 2001-01-01 00:00 UTC = 01:00 CET. Hour minus wraps
+# 00 -> 23; seconds >= 30 round up to the next minute; day minus wraps to the
+# month length; month minus wraps January -> December; the year stays within
+# 2001..2130; the calendar week stays within 1..53; the day is clamped to the
+# month length (29 in a leap year). Holding plus/minus accelerates the
+# scrolling (250 ms per step at first, down to 30 ms).
+
+run 1s
+setting blankScreenMode2 0
+setting cathodePoisonPrevent 0
+reboot
+run 2s
+expect display 01:00:0?
+
+press mode 800ms                 # SET_HOUR
+press mode                       # SET_MIN
+press mode                       # SET_SEC
+press mode                       # SET_DAY
+press mode                       # SET_MONTH
+press mode                       # SET_YEAR
+press mode                       # SET_WEEK: Monday
+run until display -1:--:02 max 2s    # the firmware shows week 2 (week_of_year + 1; ISO 8601
+                                 # says 1 in years starting on a Monday: calWeekAdjust corrects it)
+press minus                      # adjustment -1: week 1
+run until display -1:--:01 max 2s
+press minus                      # week 0 is corrected back to 1
+run until display -1:--:01 max 2s
+press plus                       # adjustment 0 again: week 2
+run until display -1:--:02 max 2s
+press mode                       # SET_HOUR
+press minus                      # 00
+press minus                      # 23 (wraps)
+run until display 23:00:?? max 2s
+press mode                       # SET_MIN
+press mode                       # SET_SEC
+run until display 23:00:3? max 40s   # seconds >= 30
+press plus                       # rounds up: next minute, seconds 0
+run until display 23:01:0? max 2s
+
+press mode                       # SET_DAY: 01.01.01
+press minus                      # wraps to 31 (January)
+run until display 31:01:01 max 2s
+press mode                       # SET_MONTH
+press minus                      # wraps to December
+run until display 31:12:01 max 2s
+press mode                       # SET_YEAR
+press minus                      # 2001 is the minimum
+run until display 31:12:01 max 2s
+hold plus                        # accelerating: 2130 is reached after ~16 s
+run 25s                          # (a fixed time: 2030 also shows "30" on the way)
+release plus
+run until display 31:12:30 max 2s    # stayed at 2130
+hold minus                       # back down to the minimum, 2001
+run 25s
+release minus
+run until display 31:12:01 max 2s    # stayed at 2001
+press plus
+press plus
+press plus                       # 2004, a leap year
+run until display 31:12:04 max 2s
+press mode                       # SET_WEEK: Friday 2004-12-31, ISO week 53
+run until display -5:--:53 max 2s
+press plus                       # week 54 is corrected back to 53
+run until display -5:--:53 max 2s
+press mode                       # SET_HOUR
+press mode                       # SET_MIN
+press mode                       # SET_SEC
+press mode                       # SET_DAY
+press mode                       # SET_MONTH
+press minus                      # November: day 31 clamped to 30
+run until display 30:11:04 max 2s
+press minus
+press minus
+press minus
+press minus
+press minus
+press minus
+press minus
+press minus                      # March
+press minus                      # February 2004: day clamped to 29
+run until display 29:02:04 max 2s
+
+press mode 800ms                 # leave to the date display
+expect display 29:02:04
+press mode                       # time display
+expect display 23:0?:??
+power off                        # powerSave() writes the settings to EEPROM
+run 2s
+expect setting calWeekAdjust 0   # the week corrections left no offset

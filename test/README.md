@@ -100,21 +100,28 @@ FAIL  dst_spring.scn (simulated 245 s in 24.0 s)
 | `dst_autumn.scn` | 2026-10-25: 03:00 CEST becomes 02:00 CET, no flip-back (the `dstAdjusted` guard) |
 | `menu_date.scn` | plus/minus cycle time, date, week, alarm display; 60 s menu timeout |
 | `set_time.scn` | manual time and date setting: hour/minute wrap, seconds reset, day wrap, day clamped to the month length, calendar week adjustment; DST re-evaluated by the date setting (no jump at the next hour change); a DCF77 resync at the next full hour after a manual change |
+| `set_time_edges.scn` | limits and wraps of the manual setting: hour minus 00 -> 23, seconds >= 30 round up, day minus wraps to the month length, month minus January -> December, year held at 2001 and 2130 (accelerated scrolling), day clamped to 29 in a leap year, calendar week held at 1 and 53 |
 | `settings_menu.scn` | settings editor via the service display: all 16 settings in order, wrap at both limits, negative values (comma), drift correction, auto brightness and boost toggles; a changed time zone applies at once; values reach the EEPROM |
 | `alarm_set.scn` | alarm time and day mode set in the menu (all modes, both directions); on a Saturday a weekdays alarm stays silent and a weekends alarm rings; long plus stops it; values reach the EEPROM |
+| `alarm_corrupt.scn` | out-of-range alarm settings in EEPROM are repaired at boot; long plus toggles the alarm on (repaired last mode) and off |
 | `alarm.scn` | enable the alarm in the alarm display; it rings at the set time, mode snoozes, long mode stops it |
 | `stopwatch.scn` | stopwatch (Timer2) reads 60.0 s after 60.05 s; long mode resets it; pause freezes the split time (blinking) while counting goes on |
 | `countdown.scn` | countdown timer counts down, buzzes at zero, mode stops the buzzer |
+| `countdown_edges.scn` | minutes beyond 59 carry into the hour (accelerated scrolling); long mode pauses a running countdown and resets a paused one to the set time; a whole hour (1:00:00) stays 1:00:00 on reset (regression test for the `ChronoClass::roundup` fix) |
 | `service_menu.scn` | service display: the 5 values (Timer1 period, tube uptime, last sync date and time, firmware version) with their scrolling, plus/minus wrap |
 | `blanking.scn` | weekday profile 08-17 darkens the tubes at 08:00 and lights them at 17:00 |
 | `blanking_wake.scn` | profile 2: a button wakes the blanked display, the service display re-arms the blanking, the window end lights the tubes; permanent blanking (mode 4) |
 | `cpp_hour.scn` | cathode poisoning prevention at a preset hour (mode 1): every 10 s all digits cycle with commas lit at maximum brightness, overriding blanking |
 | `brightness.scn` | long minus dims, the light sensor (A0) moves along the brightness LUT, the LUT survives a cold boot, the boost pin takes over above 99 |
+| `brightness_light.scn` | light sensor dimming in detail: a 0-5 V sweep never gets brighter with more light, the filter changes brightness gradually, no sampling while a button is held, the dim end of the LUT reaches 0, no effect with auto-adjustment off |
 | `power_loss.scn` | without external power the tubes go dark and the time keeps running; it is correct when power returns |
 | `deep_sleep.scn` | supercapacitor below the threshold: deep sleep on watchdog ticks keeps the time within seconds, DCF77 resync at once after power returns |
 | `eeprom_persist.scn` | a setting survives power loss plus cold boot (power save writes the settings) |
 | `nightly_eeprom.scn` | the 01:00 write-back saves settings changed outside the settings menu |
 | `long/calibration.scn` | a crystal 200 ppm fast is measured over 30+ min between two syncs and `timerPeriod` is corrected by about +12,800 |
+| `long/stopwatch_cap.scn` | the stopwatch marks the hour (comma on tube 4) and stops at 1:59:59.9 (2 simulated hours) |
+
+By design: the calendar week is `week_of_year () + 1` (avr-libc), not ISO 8601; in some years it differs by one (2001, starting on a Monday, shows week 2 on January 1) and the user corrects it with the week adjustment (`calWeekAdjust`). `set_time_edges.scn` expects the firmware's value.
 
 ### Simulated hardware
 

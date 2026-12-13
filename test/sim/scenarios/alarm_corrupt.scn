@@ -1,0 +1,29 @@
+# Alarm settings out of range in EEPROM are repaired at boot
+# (AlarmClass::initialize), and long plus toggles the alarm off again
+#
+# hour > 23 and minute > 59 become 0, an unknown mode becomes off, an unknown
+# last mode becomes daily (7).
+
+run 1s
+setting alarmHour 99
+setting alarmMinute 77
+setting alarmMode 3
+setting alarmLastMode 9
+reboot
+run 2s
+press minus                      # alarm display
+expect display 00:00:-0
+expect comma 0 off
+press plus 800ms                 # long plus: on, with the repaired last mode
+expect display 00:00:-7
+expect comma 0 on
+press plus 800ms                 # long plus: off again
+expect display 00:00:-0
+expect comma 0 off
+
+power off                        # powerSave() writes the settings to EEPROM
+run 2s
+expect setting alarmHour 0
+expect setting alarmMinute 0
+expect setting alarmMode 0
+expect setting alarmLastMode 7
