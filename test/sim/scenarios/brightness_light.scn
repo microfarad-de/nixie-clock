@@ -1,22 +1,31 @@
 # Light sensor dimming (auto-adjustment) in detail
 #
-# The light sensor (A0) selects an entry of the 64-entry brightness LUT: 0 V
-# the brightest end, 5 V the dimmest. Manual dimming (long minus in the time
-# display) changes the entry of the current light level; the entries towards
-# more light follow 1 step dimmer each, those towards less light 4 steps
-# brighter each (capped at the maximum). The sensor value is filtered
-# (time constant ~5 s) and not sampled while a button is pressed.
-# Brightness = anode on-time share; maximum ~88%. brightness.scn covers the
-# basics, the LUT in EEPROM and the boost.
+# Light sensor circuit: photoresistor from A0 to ground, 67 kOhm pull-up to
+# 5 V. Bright light (low resistance) pulls A0 towards 0 V, darkness towards
+# 5 V. The scenarios set A0 directly (no model of the photoresistor).
+#
+# A0 selects an entry of the 64-entry brightness LUT (0 V: index 1, the
+# brightest end; 5 V: index 63, the dimmest), so the display dims in a dark
+# room. Manual dimming (long minus in the time display) changes the entry of
+# the current light level; from the default LUT the entries towards a brighter
+# room (lower voltage) become 4 steps brighter each (capped at the maximum),
+# those towards a darker room (higher voltage) 1 step dimmer each. The sensor
+# value is filtered (time constant ~5 s) and not sampled while a button is
+# pressed.
+# Brightness = anode on-time share; maximum ~88%; values map to the on-time
+# exponentially (~5% per step), so value 50 is ~7.5% and the lowest values sit
+# at the ~0.7% floor. brightness.scn covers the basics, the LUT in EEPROM and
+# the boost.
 
 run 30s                          # the sensor filter settles on 2.5 V
 hold minus                       # dim the 2.5 V entry to about 50 of 99
 run 3s
 release minus
 run 500ms
-expect brightness 38 48
+expect brightness 6 9
 
-# sweep: brightness never rises with more light
+# sweep from a bright room (0 V) to a dark room (5 V): the display never gets
+# brighter as the room gets darker
 adc A0 0
 run 30s
 expect brightness 84 90
@@ -28,56 +37,56 @@ run 30s
 expect brightness 84 90
 adc A0 1875
 run 30s
-expect brightness 64 78
+expect brightness 30 43
 adc A0 2500
 run 30s
-expect brightness 38 48
+expect brightness 6 9
 adc A0 3125
 run 30s
-expect brightness 32 42
+expect brightness 4.3 6.2
 adc A0 3750
 run 30s
-expect brightness 25 34
+expect brightness 2.9 4.2
 adc A0 4375
 run 30s
-expect brightness 18 27
+expect brightness 1.9 2.8
 adc A0 5000
 run 30s
-expect brightness 12 18
+expect brightness 1.3 1.85
 
 # smoothing: part-way after a light change
 adc A0 2500
 run 3s
-expect brightness 20 38          # between 15% (5 V) and 43% (2.5 V)
+expect brightness 2.3 6          # between 1.7% (5 V) and 7.5% (2.5 V)
 run 30s
-expect brightness 38 48
+expect brightness 6 9
 
 # no sampling while a button is pressed
 press plus                       # date display: long minus has no function here
 hold minus
 adc A0 5000
 run 20s
-expect brightness 38 48          # unchanged despite more light
+expect brightness 6 9            # unchanged although the room got darker
 release minus                    # (minus goes back to the time display)
 run 30s
-expect brightness 12 18          # sampling resumed
+expect brightness 1.3 2.1        # sampling resumed
 adc A0 2500
 run 30s
-expect brightness 38 48
+expect brightness 6 9
 
-# strong dimming: the dim end of the LUT reaches 0 (tubes practically dark)
+# strong dimming: the dim end of the LUT reaches 0 (the ~0.7% floor)
 expect display 01:0?:??          # time display
 hold minus                       # 2.5 V entry about 20 of 99
 run 2s
 release minus
 run 500ms
-expect brightness 13 22
+expect brightness 1.3 2.1
 adc A0 5000
 run 30s
 expect brightness 0 1
 adc A0 2500
 run 30s
-expect brightness 13 22
+expect brightness 1.3 2.1
 
 # auto-adjustment off: the light sensor has no effect
 setting brightnessAutoAdjust 0
@@ -94,7 +103,7 @@ hold minus                       # manual dimming still works
 run 2s
 release minus
 run 500ms
-expect brightness 55 67
+expect brightness 17 23          # about 69 of 99: ~630 µs
 adc A0 5000
 run 30s
-expect brightness 55 67
+expect brightness 17 23

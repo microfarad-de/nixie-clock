@@ -41,6 +41,28 @@
 NixieClass Nixie;
 
 
+/*
+ * Anode on-time in µs for brightness 0..99 (setBrightness), exponential so that every
+ * step changes the brightness by the same ratio (~5%) and the low end has no visible
+ * jumps. Delivered on-time 21..2652 µs on a constant ratio (2652 / 21)^(1/98) = 1.0506;
+ * each value is the delivered time + 28 µs, because refresh () raises the anode about
+ * 28 µs after taking its timestamp (four BCD and one comma digitalWrite), and the main
+ * loop cannot switch it off sooner than ~21 µs. Value 0 requests 0 (delivers ~21 µs).
+ */
+static const uint16_t onDurationLut[100] = {
+     0,   49,   50,   51,   52,   54,   55,   56,   58,   59,  // 0..9
+    61,   62,   64,   66,   68,   70,   72,   74,   77,   79,  // 10..19
+    82,   84,   87,   90,   93,   97,  100,  104,  108,  112,  // 20..29
+   116,  120,  125,  130,  135,  141,  146,  152,  158,  165,  // 30..39
+   172,  179,  187,  195,  203,  212,  222,  232,  242,  253,  // 40..49
+   264,  276,  288,  302,  316,  330,  345,  361,  378,  396,  // 50..59
+   415,  434,  455,  476,  499,  523,  548,  574,  602,  631,  // 60..69
+   661,  694,  727,  763,  800,  839,  880,  923,  968, 1016,  // 70..79
+  1066, 1118, 1174, 1232, 1293, 1357, 1424, 1494, 1569, 1647,  // 80..89
+  1729, 1815, 1905, 2000, 2100, 2205, 2315, 2431, 2552, 2680   // 90..99
+};
+
+
 void NixieClass::initialize ( uint8_t anodePin0, uint8_t anodePin1, uint8_t anodePin2, uint8_t anodePin3, 
         uint8_t anodePin4, uint8_t anodePin5, uint8_t bcdPin0, uint8_t bcdPin1, uint8_t bcdPin2, 
         uint8_t bcdPin3, uint8_t commaPin, NixieDigit_s *digits, uint8_t numDigits, uint8_t brightness) {
@@ -180,7 +202,8 @@ void NixieClass::refresh (void) {
 
 
 void NixieClass::setBrightness (uint8_t brightness) {
-  this->digitOnDuration = map (brightness, 0, 99, 0, MAX_ON_DURATION);
+  if (brightness > 99) brightness = 99;
+  this->digitOnDuration = onDurationLut[brightness];
 }
 
 void NixieClass::blinkAll (bool enable) {

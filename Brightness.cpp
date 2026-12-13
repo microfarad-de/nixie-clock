@@ -31,7 +31,8 @@
 
 
 #define PWM_STEPS 100
-#define BOOST_STEPS 34
+#define BOOST_STEPS 9    // boosted value 100 drives step 91 (1815 µs), as close as the exponential
+                         // on-time table in Nixie.cpp gets to the former linear step 66 (1786 µs)
 #define TOTAL_STEPS (PWM_STEPS + BOOST_STEPS)
 #define AUTOADJUST_MIN_STEP 1
 #define AUTOADJUST_MAX_STEP 4
