@@ -1,0 +1,37 @@
+# Display modes: plus cycles time -> date -> week -> alarm -> time,
+# minus goes the other way, the menu times out back to the time display
+#
+# Monday 2026-12-14 17:00 UTC = 18:00 CET, calendar week 51.
+
+run 1s
+dcf 2026-12-14 17:00:00 UTC
+run until display 18:0?:?? max 4min
+nodcf
+
+press plus
+expect display 14:12:26          # date DD.MM.YY
+expect comma 4 on
+expect comma 2 on
+press plus
+expect display -1:--:51          # week: weekday 1 (Monday), week 51
+press plus
+expect display 06:45:-0          # alarm 06:45, mode 0 = off
+press plus
+expect display 18:0?:??          # back to the time
+
+press minus
+expect display 06:45:-0          # minus: time -> alarm
+press minus
+expect display -1:--:51
+press minus
+expect display 14:12:26
+press minus
+expect display 18:0?:??
+
+# menu timeout: 60 s without a button press returns to the time display
+press plus
+expect display 14:12:26
+run 59s
+expect display 14:12:26
+run 2s
+expect display 18:0?:??

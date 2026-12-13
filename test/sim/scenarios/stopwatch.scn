@@ -1,0 +1,35 @@
+# Stopwatch (Timer2 path): 60 simulated seconds read 60.0 s; pause (split time)
+#
+# Display: MM:SS:T0 (minutes, seconds, tenths, 0). Mode short press in the
+# time display opens the stopwatch, a plus rising edge starts and stops it,
+# a minus rising edge pauses the display (it blinks) while counting goes on.
+
+run 2s
+press mode
+expect display 00:00:00
+press plus                       # start (rising edge), released after 150 ms
+run 59750ms                      # next rising edge 60.05 s after the first
+press plus                       # stop
+expect display 01:00:00          # 60.0 s: 600 tenths, none lost or gained
+                                 # (at exactly 60.000 s the 600th tick races the stop)
+
+# long mode press resets
+press mode 800ms
+expect display 00:00:00
+
+# pause: the display freezes at the split time and blinks, the count goes on
+press plus                       # start
+run 4750ms                       # minus rising edge 5.05 s after the start
+press minus                      # pause at 5.0 s
+run until display 00:05:00 max 1s   # blinking: wait for a lit phase
+run 6s
+run until display 00:05:00 max 1s   # still the split time
+press minus                      # continue: the running time, 12-15 s
+expect display 00:1?:?0
+press plus                       # stop
+press mode 800ms                 # reset
+expect display 00:00:00
+
+# mode short press: back to the time display (stopwatch was used)
+press mode
+expect display 01:0?:??

@@ -4,5 +4,6 @@ build-*
 private
 *-full*
 nixie-clock*
+test/build
 
 .claude

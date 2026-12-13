@@ -1,0 +1,29 @@
+# October DST change, time zone +1, automatic EU DST (default settings)
+#
+# 2026-10-25 01:00 UTC: 03:00 CEST becomes 02:00 CET, the hour 02 is shown
+# twice. The dstAdjusted guard (dstOnHourChange) must keep the clock from
+# flipping back to CEST when the local hour changes from 03 to 02 again.
+# Mutation check: without the guard this scenario fails at the second
+# "expect display 02:00:0?" (the clock shows 03:00 CEST again).
+
+# second blanking profile (02-05 every day) and the slot machine effect would
+# hide the hour under test: switch both off
+run 1s
+setting blankScreenMode2 0
+setting cathodePoisonPrevent 0
+reboot
+
+# sync shortly before the change: DCF77 sends CEST, the firmware takes the
+# DST state from the frame
+dcf 2026-10-25 00:55:00 UTC
+run until display 02:5?:?? max 4min
+nodcf
+
+run until display 02:59:59 max 4min
+run 2500ms                       # 03:00:00 (CEST) is shown for one second
+expect display 02:00:0?          # 01:00 UTC = 02:00 CET
+
+# no flip-back on the following hour changes
+run 5s
+expect display 02:00:0?
+run until display 02:05:00 max 6min

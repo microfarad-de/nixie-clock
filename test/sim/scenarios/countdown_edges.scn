@@ -1,0 +1,29 @@
+# Countdown timer: minutes beyond 59 carry into the hours, and pausing
+# and resetting
+#
+# Display HH:MM:SS. Long mode starts the countdown, stops (pauses) it while
+# it runs, and resets a paused countdown to the set time.
+
+run 2s
+press mode                       # stopwatch
+press mode                       # countdown timer
+expect display 00:05:00
+hold plus                        # accelerating minutes: 59 carries into 1 h
+run until display 01:00:00 max 30s
+release plus
+run 500ms
+expect display 01:00:00
+
+press mode 800ms                 # start
+run 5500ms
+expect display 00:59:5?
+press mode 800ms                 # pause
+run 1s
+expect display 00:59:5?
+run 5s
+expect display 00:59:5?          # paused: unchanged
+press mode 800ms                 # reset to the set time
+expect display 01:00:00          # whole hours stay as set (ChronoClass::roundup () once
+                                 # ignored the hour and made this 1:01:00)
+run 3s
+expect display 01:00:00          # not running

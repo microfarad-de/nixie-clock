@@ -1,0 +1,44 @@
+# Screen blanking: profile 2, waking the display with a button, re-arming the
+# blanking through the service display, the end of the window, and permanent
+# blanking (mode 4)
+#
+# Profile 2 defaults to every day 02:00-05:00; the finish hour is moved to 03
+# to keep the scenario short. Saturday 2026-12-19 (profile 1 is weekdays only).
+# A button wakes a blanked display for the rest of the window; visiting the
+# service display (mode x3) and returning to the time display blanks it again.
+
+run 1s
+setting blankScreenFinishHr2 3
+setting cathodePoisonPrevent 0
+reboot
+run 3s                           # past the dark start-up (01:00 boot time, outside the window)
+expect display 01:00:0?
+dcf 2026-12-19 01:52:00 UTC      # 02:52 CET, inside the window
+run until display ------ max 4min    # synced into the window: blanked
+nodcf
+run 5s
+expect display ------
+
+press plus                       # any button wakes the display
+expect display 02:5?:??
+run 30s
+expect display 02:5?:??          # stays on
+
+press mode                       # stopwatch
+press mode                       # countdown timer
+press mode                       # service display: re-arms the blanking
+press mode                       # time display
+run 1s
+expect display ------            # blanked again
+
+run until display 03:00:0? max 8min  # the window ends: display on again
+run 10s
+expect display 03:00:1?
+
+# permanent blanking
+setting blankScreenMode 4
+reboot
+run 3s
+expect display ------
+press plus
+expect display 01:00:0?          # woken (boot time after the reboot)

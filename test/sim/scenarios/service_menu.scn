@@ -1,0 +1,48 @@
+# Service display: mode from the time display goes to stopwatch, countdown
+# timer, service. Plus/minus cycle through 5 values (wrapping); each value is
+# wider than 6 tubes and scrolls: the left part with the value number first,
+# after 1 s it scrolls right (300 ms per tube), and every 6 s it starts over.
+#   1  Timer1 period 1.0000000 s and fraction (11 digits: 1-1000000000)
+#   2  tube uptime in hours (2-000000)
+#   3  date of the last DCF77 sync (3-DD.MM.YY)
+#   4  time of the last DCF77 sync (4-HH.MM.SS)
+#   5  firmware version (5-05.03.00 for 5.3.0)
+#
+# Monday 2026-12-14, DCF77 sync at 18:0x:00 CET.
+
+run 1s
+dcf 2026-12-14 17:00:00 UTC
+run until display 18:0?:?? max 4min
+nodcf
+
+press mode                       # stopwatch
+press mode                       # countdown timer
+press mode                       # service display, value 1
+expect display 1-:10:00          # left part
+expect comma 5 on
+run until display 00:00:00 max 3s   # scrolling to the right part (all zeros from 3 steps before the end)
+run 1s                           # scrolled to the end
+expect display 00:00:00
+expect comma 2 on                # 1.0000000.00
+
+press plus
+expect display 2-:00:00          # 2 uptime, less than 1 hour
+run until display 00:00:00 max 3s
+press plus
+expect display 3-:14:12          # 3 last sync date
+run until display 14:12:26 max 3s
+press plus
+expect display 4-:18:0?          # 4 last sync time
+run until display 18:0?:00 max 3s
+press plus
+expect display 5-:05:03          # 5 firmware version
+run until display 05:03:00 max 3s
+run until display 5-:05:03 max 7s    # starts over after 6 s
+
+press plus                       # wraps to value 1
+expect display 1-:10:00
+press minus                      # wraps back to value 5
+expect display 5-:05:03
+
+press mode                       # back to the time display
+expect display 18:0?:??

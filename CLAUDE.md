@@ -5,6 +5,8 @@ DCF77 radio-controlled 6-tube (IN-8-2) Nixie clock. Arduino C++ for an ATmega328
 ## Layout
 
 - `nixie-clock.ino` - everything central: `setup()`/`loop()`, Timer1/Timer2 ISRs, DCF77 sync and drift calibration, EU DST, settings (`Settings_t` + `SettingsLut`), menu state machine, power saving.
+- `ClockLogic.{h,cpp}` - hardware-free pure logic used by the `.ino` (EU DST rule and hourly guard, calendar helpers, blanking window, DCF acceptance, drift calibration, timer fractions). Only `<stdint.h>`, no Arduino includes, so it compiles on the host.
+- `test/` - regression tests (see Tests and `test/README.md`): host unit tests for `ClockLogic`, and `test/sim/` system tests that run the firmware ELF in simavr (`test/sim/simavr` submodule, the user's simavr fork with timer fixes, harness `board.c`/`dcf.c`/`scenario.c`, scenarios `scenarios/*.scn`). Not compiled into the firmware.
 - `Nixie.{h,cpp}` - multiplexed display driver (K155ID1 BCD decoder, 6 anodes, commas). `Nixie.refresh()` must be called often.
 - `Brightness.{h,cpp}` - light-sensor auto-dimming, brightness LUT in EEPROM, boost pin.
 - `Features.{h,cpp}` - `BuzzerClass`, `AlarmClass`, `CdTimerClass`, `StopwatchClass`, `ChronoClass`.
@@ -17,9 +19,18 @@ DCF77 radio-controlled 6-tube (IN-8-2) Nixie clock. Arduino C++ for an ATmega328
 ## Build
 
 - Arduino IDE: the parent folder name must equal the sketch name (`nixie-clock`). Open `nixie-clock.ino`, Verify/Upload.
-- CLI: `make` via `Makefile` (needs `ARDUINO_DIR`, `ARDMK_DIR`, `MONITOR_PORT` env vars). Requires the custom bootloader from github.com/microfarad-de/bootloader.
+- CLI: `make` from the repo root (arduino-mk; `ARDMK_DIR` is set in the `Makefile`, `ARDUINO_DIR` is auto-detected from `/Applications/Arduino.app`). Output and the flash/RAM report go to `build-pro-16MHzatmega328/`. Uploading needs `MONITOR_PORT` and the custom bootloader from github.com/microfarad-de/bootloader.
 - Debug flags are `#define`s at the top of `nixie-clock.ino`: `SERIAL_DEBUG` (RS232 log at 115200; disables buzzer and brightness boost because they share pins 0/1), `DEBUG_VALUES` (extra service-menu values), `NIXIE_UPTIME_RESET`. Keep them commented out in commits.
-- There are no automated tests. Verify changes by compiling and, when possible, on hardware or with `SERIAL_DEBUG`.
+
+## Tests
+
+- Root targets: `make test` (unit + simulation, ~80 s), `make test-unit`, `make test-sim`, `make test-sim-long` (the simulation ones build the firmware first). Parts in `test/`: `make -C test unit` (host `g++`, `-Werror`, ASan/UBSan, about 2 s; `FILTER=dst` runs only tests whose name contains `dst`), `make -C test system` (all `test/sim/scenarios/*.scn` in parallel, about 80 s; `SCENARIOS=...`, `VERBOSE=1`, `FIRMWARE_ELF=...`), `make -C test system-long` (`scenarios/long/`, drift calibration, about 4 min; not part of `make test`).
+- System test setup: `git submodule update --init test/sim/simavr` and `brew install libelf`. simavr is built from a copy of the submodule in `test/build/simavr`. The submodule is the fork `github.com/microfarad-de/simavr`, branch `timer-fixes` (upstream simavr runs phase correct timers 2x fast and misses the immediate tick after a timer restart); simulator fixes go there as commits, not into this repo; no Homebrew simavr or AVR toolchain beyond the Arduino IDE's is needed. How scenarios work, pass/fail rules and the command reference: `test/README.md`.
+- Framework: `test/test.h` (`TEST`, `CHECK`, `CHECK_EQ`), runner `test/main.cpp`, one `test/test_<area>.cpp` per area, picked up by wildcard.
+- `test/reference.h` holds verbatim copies of the pre-refactor firmware logic (commit `fae7b73`) as oracles; the tests prove `ClockLogic` matches them exhaustively. Do not change behavior there; it documents the old code.
+- Rules: new pure logic goes into `ClockLogic` with a unit test; a fix of firmware behavior (menu, display, DCF, power, EEPROM) gets a `.scn` scenario that fails without the fix. After changing firmware code run `make test` and report the flash/RAM delta.
+- Changing `Settings_t` layout: update `settingsLayout` in `test/sim/board.c`.
+- Not covered by the simulation: real DCF77 noise, the analog side of the display (tube current, the boost circuit itself; the scenarios check the PWM duty and the boost pin), exact watchdog timing in deep sleep (simavr 1.024 s), upload/bootloader. Verify those on hardware or with `SERIAL_DEBUG`.
 
 ## Conventions and gotchas
 
@@ -28,7 +39,7 @@ DCF77 radio-controlled 6-tube (IN-8-2) Nixie clock. Arduino C++ for an ATmega328
 - RAM and flash are tight: use `F("...")` for strings, avoid `String`, `float` and heap allocation.
 - `Settings_t` is stored raw in EEPROM at address 0, and the brightness LUT follows it. Changing the struct layout or size invalidates stored data and moves `EEPROM_BRIGHTNESS_ADDR`. Add new fields by consuming a `reserved*` slot, keep the size unchanged, and add a `SettingsLut` entry (id digits, min, max, default) if it is user-editable. Bump `SETTINGS_LUT_SIZE` when adding entries.
 - `SettingsLut` values are `int8_t`; bools are stored as 0/1.
-- Time: `G.systemTime` is UTC; `G.localTm` is the local time derived via `convertToLocalTime()` (time zone + DST). DST is automatic EU only (`dstAutoAdjustEU`, time zones 0..2) when `Settings.dstEnabled == 2`. `dstAdjusted` in `loop()` prevents the October change from flipping back; do not remove it.
+- Time: `G.systemTime` is UTC; `G.localTm` is the local time derived via `convertToLocalTime()` (time zone + DST). DST is automatic EU only (`dstAutoAdjustEU` -> `dstUpdateEU`, time zones 0..2) when `Settings.dstEnabled == 2`. The `dstAdjusted` guard (`dstOnHourChange` in `ClockLogic.cpp`) prevents the October change from flipping back; do not remove it (unit tests `dst_autumn_*` and scenario `dst_autumn.scn` cover it).
 - DCF sync is weekly (`DCF_SYNC_WDAY`/`DCF_SYNC_HOUR`) or hourly while `G.manuallyAdjusted`. Crystal drift calibration (`timerCalibrate`) only runs when the gap since the last sync is over 30 min.
 - Menu enums in `MenuState_e` come in `_E` (entry) / non-`_E` pairs and the code relies on their exact order; do not reorder.
 - Style: 2-space indent, `Type name (args)` with a space before the parenthesis, each function followed by a `/*********/` separator, section banners in `/***** ... *****/` blocks.

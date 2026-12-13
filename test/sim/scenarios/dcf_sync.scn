@@ -1,0 +1,34 @@
+# DCF77 synchronization after power-up
+#
+# The first decoded frame is rejected because the clock is 25 years off
+# (2001 boot time); the second frame with the same deviation is accepted.
+# Winter time: Monday 2026-12-14 17:00 UTC = 18:00 CET (outside the default
+# weekday blanking 08-17, see blanking.scn).
+
+run 1s
+dcf 2026-12-14 17:00:00 UTC
+
+# while syncing, the comma of tube 1 follows the DCF77 pulses
+run 60050ms                      # 50 ms into second 0 of the next minute: pulse active
+expect comma 1 on
+run 500ms                        # between pulses
+expect comma 1 off
+
+# synced on the second frame, 2 min after the start (the signal starts right
+# after boot, so the decoder finds the first minute mark at once; the timing
+# below relies on that)
+run until display 18:0?:?? max 4min
+
+# The display follows the transmitted time to the second, without lag:
+# syncToDcf sets dcfTime - 1 and restarts Timer1, whose first tick comes at
+# once (hardware behavior, modeled by the timer fixes in the simavr fork).
+# DCF time here = simulated time - 1 s + 17:00:00 UTC; the sync happened at
+# the second-0 edge of 17:02 UTC, a few ms ago.
+run 2500ms                       # DCF time 17:02:02.5 = 18:02:02 CET
+expect display 18:02:02
+run 2min                         # DCF time 17:04:02.5
+expect display 18:04:02
+
+# after a successful sync the reception is paused: no indicator
+run 2s
+expect comma 1 off

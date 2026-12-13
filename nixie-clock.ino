@@ -64,6 +64,7 @@
 #include "Nixie.h"
 #include "Brightness.h"
 #include "Features.h"
+#include "ClockLogic.h"
 //#include "BuildDate.h"
 
 
@@ -501,17 +502,14 @@ void loop() {
                     // refresh method is called many times across the code to ensure smooth display operation
 
   // auto adjust daylight saving time
+  // after a change, dstAdjusted suspends re-evaluation until midnight (prevents the October flip-back)
   if (hour != lastHour) {
-    if (!dstAdjusted) {
-      dstAdjusted = dstAutoAdjustEU();
-      PRINT (F("[loop] dstAdjusted="));
-      PRINTLN (dstAdjusted, DEC);
-    }
-    else if (hour == 0) {
-      dstAdjusted = false;
-      PRINT (F("[loop] dstAdjusted="));
-      PRINTLN (dstAdjusted, DEC);
-    }
+    dstOnHourChange (&G.dstActive, &dstAdjusted, Settings.dstEnabled == 2,
+                     G.localTm->tm_year + 1900, G.localTm->tm_mon, G.localTm->tm_mday, hour, Settings.timeZone);
+    PRINT (F("[loop] dstActive="));
+    PRINT (G.dstActive, DEC);
+    PRINT (F(" dstAdjusted="));
+    PRINTLN (dstAdjusted, DEC);
   }
 
   Nixie.refresh ();
@@ -533,21 +531,9 @@ void loop() {
   // disable Nixie display at a preset hour interval in order to extend the Nixie tube lifetime
   // or permanently disable Nixie Display
   if (Settings.blankScreenMode == 4 ||
-       ( ( (
-             (Settings.blankScreenMode >= 1 && Settings.blankScreenMode <= 3 ) && (
-               (Settings.blankScreenStartHr <  Settings.blankScreenFinishHr &&  hour >= Settings.blankScreenStartHr && hour < Settings.blankScreenFinishHr  ) ||
-               (Settings.blankScreenStartHr >= Settings.blankScreenFinishHr && (hour >= Settings.blankScreenStartHr || hour < Settings.blankScreenFinishHr) )
-             ) &&
-             (Settings.blankScreenMode != 2 || (wday >= 1 && wday <= 5) ) && (Settings.blankScreenMode != 3 || wday == 0 || wday == 6)
-           ) ||
-           (
-             (Settings.blankScreenMode2 >= 1 && Settings.blankScreenMode2 <= 3 ) && (
-               (Settings.blankScreenStartHr2 <  Settings.blankScreenFinishHr2 &&  hour >= Settings.blankScreenStartHr2 && hour < Settings.blankScreenFinishHr2  ) ||
-               (Settings.blankScreenStartHr2 >= Settings.blankScreenFinishHr2 && (hour >= Settings.blankScreenStartHr2 || hour < Settings.blankScreenFinishHr2) )
-             ) &&
-             (Settings.blankScreenMode2 != 2 || (wday >= 1 && wday <= 5) ) && (Settings.blankScreenMode2 != 3 || wday == 0 || wday == 6)
-           )
-         ) && !G.cppEffectEnabled
+       ( ( blankWindow (Settings.blankScreenMode,  Settings.blankScreenStartHr,  Settings.blankScreenFinishHr,  hour, wday) ||
+           blankWindow (Settings.blankScreenMode2, Settings.blankScreenStartHr2, Settings.blankScreenFinishHr2, hour, wday) )
+         && !G.cppEffectEnabled
        )
      ) {
     if (!blankWasEnabled && G.menuState == SHOW_TIME) {
@@ -805,96 +791,19 @@ void timerCallback (bool start) {
 
 
 /***********************************
- * Check if a year is a leap year
- ***********************************/
-bool isLeapYear (uint16_t year) {
-  return ((year % 4 == 0) && (year % 100 != 0)) || (year % 400 == 0);
-}
-/*********/
-
-
-
-/***********************************
- * Get last Sunday of a month (0..11)
- ***********************************/
-uint8_t lastSundayOfMonth (uint16_t year, uint8_t month) {
-  static const uint8_t daysInMonth[] = { 31,28,31,30,31,30,31,31,30,31,30,31 };
-
-  uint8_t lastDay = daysInMonth[month];
-  if (month == 1 && isLeapYear(year)) {   // February
-    lastDay = 29;
-  }
-
-  struct tm t = {};
-  t.tm_year = year - 1900;
-  t.tm_mon  = month;
-  t.tm_mday = lastDay;
-  t.tm_hour = 12;
-
-  mktime(&t);   // fills tm_wday
-
-  return lastDay - t.tm_wday;   // 0=Sun..6=Sat
-}
-/*********/
-
-
-
-/***********************************
- * Check if DST is active in EU
+ * Re-evaluate the EU daylight saving time status
+ * of the current local time
+ * Returns true if the DST status has changed
  ***********************************/
 bool dstAutoAdjustEU (void) {
-  if (Settings.dstEnabled != 2) {
-    PRINTLN( F("[dstAutoAdjustEU] disabled"));
-    return false;
-  }
-
-  if (Settings.timeZone < 0 || Settings.timeZone > 2) {
-    PRINTLN( F("[dstAutoAdjustEU] unsupported time zone"));
-    return false;
-  }
-
-  bool lastDstActive = G.dstActive;
-
-  uint16_t year  = G.localTm->tm_year + 1900;
-  uint8_t  month = G.localTm->tm_mon;     // 0..11
-  uint8_t  mday  = G.localTm->tm_mday;
-  uint8_t  hour  = G.localTm->tm_hour;
-
-  uint8_t marchSunday   = lastSundayOfMonth(year, 2);  // March
-  uint8_t octoberSunday = lastSundayOfMonth(year, 9);  // October
-
-  // Jan, Feb, Nov, Dec → standard time
-  if (month < 2 || month > 9) {
-    G.dstActive = false;
-  }
-
-  // Apr–Sep → DST
-  else if (month > 2 && month < 9) {
-    G.dstActive = true;
-  }
-
-  // March → DST starts at 02:00
-  else if (month == 2) {
-    if      (mday > marchSunday) G.dstActive = true;
-    else if (mday < marchSunday) G.dstActive = false;
-    else    G.dstActive = (hour >= 1 + Settings.timeZone);
-  }
-
-  // October → DST ends at 03:00
-  else if (month == 9) {
-    if      (mday < octoberSunday) G.dstActive = true;
-    else if (mday > octoberSunday) G.dstActive = false;
-    else    G.dstActive = (hour < 2 + Settings.timeZone);
-  }
-
-  else {
-    G.dstActive = false;
-  }
+  bool changed = dstUpdateEU (&G.dstActive, Settings.dstEnabled == 2,
+                              G.localTm->tm_year + 1900, G.localTm->tm_mon, G.localTm->tm_mday,
+                              G.localTm->tm_hour, Settings.timeZone);
 
   PRINT (F("[dstAutoAdjustEU] dstActive="));
   PRINTLN (G.dstActive, DEC);
 
-  return lastDstActive != G.dstActive;
+  return changed;
 }
 /*********/
 
@@ -946,9 +855,10 @@ time_t convertToUtcTime (time_t time) {
 void syncToDcf (void) {
   static bool coldStart = true;  // flag to indicate initial sync after power-up
   static bool dcfWasActive = true;
-  static int32_t lastDeltaMs = 0;
+  static int64_t lastDeltaMs = 0;
   uint8_t rv;
-  int32_t delta, deltaMs, ms;
+  int32_t delta, ms;
+  int64_t deltaMs;
   time_t timeSinceLastSync;
   time_t sysTime, dcfTime;
 
@@ -980,13 +890,13 @@ void syncToDcf (void) {
     dcfTime = mktime (&Dcf.currentTm);       // get the DCF77 timestamp (converted to UTC according to the value of tm_isdst)
 
     delta   = (int32_t)(sysTime - dcfTime);           // time difference between the system time and DCF77 time in seconds
-    deltaMs = delta * 1000 + ms;                      // above time difference in milliseconds
+    deltaMs = dcfDeltaMs (delta, ms);                 // above time difference in milliseconds (64-bit: 25 years after a cold start)
     timeSinceLastSync = dcfTime - G.lastDcfSyncTime;  // time elapsed since the last successful DCF77 synchronization in seconds
 
     // if no large time deviation has occurred or
     // if two consecutive DCF77 timestamps produce a similar time deviation
     // then update the system time
-    if (abs(deltaMs) < 500 || abs (deltaMs - lastDeltaMs) < 500) {
+    if (dcfTimeAccepted (deltaMs, lastDeltaMs)) {
 
       Timer1.stop ();
       Timer1.restart ();              // reset the beginning of a second
@@ -999,8 +909,8 @@ void syncToDcf (void) {
       G.dcfSyncActive   = false;      // pause DCF77 reception
 
       // calibrate timer1 to compensate for crystal drift
-      if (abs (delta) < 60 && timeSinceLastSync > 1800 && !G.manuallyAdjusted && !coldStart) {
-        timerCalibrate (timeSinceLastSync, deltaMs);
+      if (calibrationAllowed (delta, timeSinceLastSync, G.manuallyAdjusted, coldStart)) {
+        timerCalibrate (timeSinceLastSync, (int32_t)deltaMs);  // |delta| < 60 s here
       }
 
       PRINTLN (F("[syncToDcf] updated time"));
@@ -1056,8 +966,7 @@ void syncToDcf (void) {
 void timerCalibrate (time_t measDuration, int32_t timeOffsetMs) {
   int32_t drift;
 
-  // 64-bit intermediate: timeOffsetMs * 1000 * TIMER1_DIVIDER overflows int32_t beyond ~33.5 s
-  drift = (int32_t)(((int64_t)timeOffsetMs * 1000 * TIMER1_DIVIDER) / (int32_t)measDuration);
+  drift = calibrationDrift (timeOffsetMs, (int32_t)measDuration, TIMER1_DIVIDER);
 
   Settings.timerPeriod += drift;
   timerCalculate ();
@@ -1086,38 +995,30 @@ void timerCalibrate (time_t measDuration, int32_t timeOffsetMs) {
  * out of the Timer1 period
  ***********************************/
 void timerCalculate (void) {
-  volatile uint32_t f, fh ,fl, low, high;
+  TimerFraction_s tf;
 
   if (Settings.timerPeriod < TIMER_MIN_PERIOD) Settings.timerPeriod = TIMER_MIN_PERIOD;
   if (Settings.timerPeriod > TIMER_MAX_PERIOD) Settings.timerPeriod = TIMER_MAX_PERIOD;
 
   G.timer1Period = Settings.timerPeriod / TIMER1_DIVIDER;
 
-  f                  = Settings.timerPeriod % (G.timer1Step * TIMER1_DIVIDER);
-  fh                 = f / TIMER1_DIVIDER;
-  fl                 = f % TIMER1_DIVIDER;
-  low                = (Settings.timerPeriod - f) / TIMER1_DIVIDER;
-  high               = low + G.timer1Step;
+  tf = timerFraction (Settings.timerPeriod, G.timer1Step, TIMER1_DIVIDER);
 
   cli ();
-  G.timer1PeriodFH   = fh;
-  G.timer1PeriodFL   = fl;
-  G.timer1PeriodLow  = low;
-  G.timer1PeriodHigh = high;
+  G.timer1PeriodFH   = tf.fh;
+  G.timer1PeriodFL   = tf.fl;
+  G.timer1PeriodLow  = tf.low;
+  G.timer1PeriodHigh = tf.high;
   G.timer1UpdateFlag = true;
   sei ();
 
-  f                  = G.timer1Period % (G.timer2Step * TIMER2_DIVIDER);
-  fh                 = f / TIMER2_DIVIDER;
-  fl                 = f % TIMER2_DIVIDER;
-  low                = (G.timer1Period - f) / TIMER2_DIVIDER;
-  high               = low + G.timer2Step;
+  tf = timerFraction (G.timer1Period, G.timer2Step, TIMER2_DIVIDER);
 
   cli ();
-  G.timer2PeriodFH   = fh;
-  G.timer2PeriodFL   = fl;
-  G.timer2PeriodLow  = low;
-  G.timer2PeriodHigh = high;
+  G.timer2PeriodFH   = tf.fh;
+  G.timer2PeriodFL   = tf.fl;
+  G.timer2PeriodLow  = tf.low;
+  G.timer2PeriodHigh = tf.high;
   G.timer2UpdateFlag = true;
   sei ();
 }

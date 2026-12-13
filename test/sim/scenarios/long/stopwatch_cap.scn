@@ -1,0 +1,15 @@
+# Stopwatch limit: it stops at 1:59:59.9 (2 simulated hours)
+#
+# Display MM:SS:T0; from 1 hour on the comma of tube 4 marks the hour.
+
+run 2s
+press mode                       # stopwatch
+press plus                       # start
+run 61min
+expect display 01:0?:?0          # 1:01:0x
+expect comma 4 on                # hour mark
+run 60min                        # past 2:00:00
+expect display 59:59:90          # capped at 1:59:59.9
+expect comma 4 on
+run 10s
+expect display 59:59:90          # stopped

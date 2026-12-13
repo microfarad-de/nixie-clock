@@ -1,0 +1,73 @@
+# Setting the alarm in the menu (SET_ALARM) and the alarm day modes
+#
+# A long mode press in the alarm display opens SET_ALARM; mode steps through
+# hour, minute and day mode, plus/minus change the blinking value, a long mode
+# press returns to the alarm display. Day modes (last digit): 0 off,
+# 2 weekends, 5 weekdays, 7 daily; plus cycles 0-2-5-7-0, minus the other way.
+#
+# Saturday 2026-12-19: an alarm set to weekdays must stay silent, the same
+# alarm set to weekends must ring.
+
+run 1s
+setting cathodePoisonPrevent 0   # no slot machine effect in the middle of a check
+reboot
+dcf 2026-12-19 06:38:00 UTC      # 07:38 CET
+run until display 07:4?:?? max 4min
+nodcf
+
+press minus                      # time -> alarm display
+expect display 06:45:-0          # default 06:45, off
+press mode 800ms                 # long mode: SET_ALARM, hour blinks
+press plus                       # 07
+press minus                      # 06
+press plus                       # 07
+run until display 07:45:-0 max 2s
+press mode                       # minute
+press plus                       # 46
+press minus                      # 45
+run until display 07:45:-0 max 2s
+press mode                       # day mode
+press plus                       # 2 weekends
+press plus                       # 5 weekdays
+press plus                       # 7 daily
+press plus                       # 0 off (wraps)
+run until display 07:45:-0 max 2s
+press minus                      # 7 (wraps back)
+press minus                      # 5 weekdays
+run until display 07:45:-5 max 2s
+press mode                       # back to the hour
+press mode 800ms                 # long mode: back to the alarm display
+expect display 07:45:-5
+expect comma 0 on                # alarm active
+press plus                       # alarm -> time display
+expect display 07:4?:??
+
+# weekdays only: no alarm on a Saturday
+run until display 07:45:02 max 4min
+expect buzzer off
+run 10s
+expect buzzer off
+
+# same alarm 2 minutes later, now on weekends
+press minus                      # alarm display
+press mode 800ms                 # SET_ALARM
+press mode                       # minute
+press plus                       # 46
+press plus                       # 47
+press mode                       # day mode
+press minus                      # 2 weekends
+press mode 800ms                 # back to the alarm display
+expect display 07:47:-2
+press plus                       # time display
+run until display 07:47:0? max 2min
+run 1s
+expect buzzer on
+press plus 800ms                 # long plus: stop the alarm
+run 2s
+expect buzzer off
+
+power off                        # powerSave() writes the settings to EEPROM
+run 2s
+expect setting alarmHour 7
+expect setting alarmMinute 47
+expect setting alarmMode 2

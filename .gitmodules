@@ -23,3 +23,7 @@
 [submodule "arduino-mk"]
 	path = arduino-mk
 	url = ssh://git@github.com/sudar/Arduino-Makefile
+[submodule "test/sim/simavr"]
+	path = test/sim/simavr
+	url = ssh://git@github.com/microfarad-de/simavr
+	branch = timer-fixes
