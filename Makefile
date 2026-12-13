@@ -56,3 +56,8 @@ release: clean
 clean::
 	./release.sh clean
 .PHONY: clean
+
+# regression tests, see test/Makefile
+test:
+	$(MAKE) -C test
+.PHONY: test
