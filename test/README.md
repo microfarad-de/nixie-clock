@@ -2,21 +2,24 @@
 
 Two layers, both run from the command line on the Mac:
 
-| Layer | What runs | Command | Time |
+| Suite | What runs | Command | Time |
 |---|---|---|---|
 | Unit | `ClockLogic.cpp` compiled for the host with `g++`, ASan and UBSan | `make -C test unit` | ~2 s |
-| System | the firmware ELF, unmodified, on a simulated ATmega328P (simavr) with simulated buttons, DCF77 receiver, tubes, power and EEPROM | `make -C test system` | ~1 min |
+| System | the firmware ELF, unmodified, on a simulated ATmega328P (simavr) with simulated buttons, DCF77 receiver, tubes, power and EEPROM: scenarios in `sim/scenarios/` | `make -C test system` | ~80 s |
+| System, long | same, slow scenarios in `sim/scenarios/long/` (crystal drift calibration, ~37 simulated minutes) | `make -C test system-long` | ~4 min |
 
-`make test` in the repository root builds the firmware and runs both. `make -C test system-long` runs the slow scenarios in `sim/scenarios/long/` (simulated hours).
+`make test` in the repository root builds the firmware, then runs unit and system (not system-long). `make -C test` runs unit and system without building the firmware; `system` and `system-long` test whatever ELF is in `build-pro-16MHzatmega328/`, so run `make` first after changing firmware code.
 
 ## Setup (once)
 
 ```sh
 git submodule update --init test/sim/simavr
-brew trust osx-cross/avr && brew install simavr   # brings libelf and the avr-libc headers
+brew install libelf
 ```
 
-The Homebrew simavr itself is not used: simavr 1.8 runs phase correct PWM timers (TimerOne, TimerTwo) at twice the real interrupt rate, so the clock would run 2x fast, and it misses the immediate tick after a timer restart that the DCF77 sync relies on. `test/Makefile` copies the submodule to `test/build/simavr`, applies `sim/simavr-timer.patch` (the header of that file explains the fix) and builds `libsimavr.a` from the copy. The submodule itself stays unmodified.
+That is all: simavr is built from the submodule, and its source bundles the AVR register headers for its chip models, so no AVR toolchain is needed for it (the firmware itself is built with the Arduino IDE's avr-gcc as usual). A Homebrew `simavr` package is not needed and not used. Without a Homebrew avr-gcc, simavr's Makefile prints "Please install avr-gcc"; that warning is harmless here (avr-gcc is only needed for simavr's own example firmware, which is not built).
+
+`test/Makefile` copies the submodule to `test/build/simavr`, applies `sim/simavr-timer.patch` and builds `libsimavr.a` from the copy; the submodule itself stays unmodified. The patch is needed because simavr 1.8 runs phase correct PWM timers (TimerOne, TimerTwo) at twice the real interrupt rate, so the clock would run 2x fast, and it misses the immediate tick after a timer restart that the DCF77 sync relies on (the patch header explains each fix).
 
 ## Unit tests
 
@@ -26,11 +29,51 @@ The Homebrew simavr itself is not used: simavr 1.8 runs phase correct PWM timers
 
 ## System tests
 
-Each scenario file in `sim/scenarios/` runs on a freshly powered-up simulator with blank EEPROM (so the firmware starts with its default settings), in its own process; scenarios run in parallel.
+### How it works
+
+The system tests run the same `nixie-clock.elf` that arduino-mk builds for flashing; nothing is recompiled or stubbed for the simulation.
+
+1. `test/Makefile` passes the ELF path (`FIRMWARE_ELF`, default `../build-pro-16MHzatmega328/nixie-clock.elf`) and the scenario files to `build/nixie-sim`.
+2. `nixie-sim` (`sim/scenario.c`) starts one process per scenario, up to one per CPU at a time.
+3. Each process loads the ELF into a fresh simulated ATmega328P (`board_init()` in `sim/board.c`: `elf_read_firmware()`, `avr_make_mcu_by_name ("atmega328p")`, `avr_load_firmware()`). EEPROM starts erased, so the firmware initializes its default settings. The CPU starts at address 0 and runs the C runtime, `setup()` and `loop()` as on the chip (without the bootloader).
+4. The scenario file is executed line by line. Commands either drive the simulation (simulated time, buttons, DCF77 signal, power) or check its state.
+
+Harness files: `sim/board.c` (pins, ADC inputs, display decoding, EEPROM, resets), `sim/dcf.c` (DCF77 signal generator), `sim/scenario.c` (scenario parser and runner), `sim/sim.h` (their interface).
+
+### Pass and fail
+
+The checkpoints of a scenario are its `expect` commands; everything else sets up the situation they check. A scenario fails at the first of:
+
+- an `expect` that does not match;
+- a `run until display ... max <duration>` whose pattern does not appear in time (an implicit check: "the clock must sync to 18:0x within 4 minutes");
+- a command error (unknown command or setting name, bad pattern, `eeprom load` failure), so a typo cannot let a scenario pass;
+- the simulated CPU crashing or stopping.
+
+After the last line, every scenario also checks two invariants: no unexpected reset (watchdog or crash) and never two tube anodes driven at the same time.
+
+A failed scenario stops at the failing line; the others still run. `nixie-sim`, and with it `make`, exits nonzero if any scenario failed.
+
+Example, abridged from `sim/scenarios/dst_autumn.scn`:
+
+```
+run 1s
+setting blankScreenMode2 0       # drive: switch off the 02-05 blanking profile ...
+reboot                           # ... which takes effect at the next boot
+dcf 2026-10-25 00:55:00 UTC      # drive: DCF77 signal, CEST, 5 min before the change
+run until display 02:5?:?? max 4min   # implicit check: synced within 4 min
+run until display 02:59:59 max 4min
+run 2500ms
+expect display 02:00:0?          # checkpoint: 01:00 UTC = 02:00 CET
+run 5s
+expect display 02:00:0?          # checkpoint: no flip-back to 03:00 CEST
+```
+
+### Running
 
 ```sh
-make -C test system                                         # all scenarios
-make -C test system SCENARIOS=sim/scenarios/dst_autumn.scn  # one scenario
+make -C test system                                         # all scenarios in sim/scenarios/
+make -C test system-long                                    # all scenarios in sim/scenarios/long/
+make -C test system SCENARIOS=sim/scenarios/dst_autumn.scn  # one scenario (also works for long/ ones)
 make -C test system SCENARIOS=... VERBOSE=1                 # trace every command with the simulated time
 make -C test system FIRMWARE_ELF=/path/to/other.elf         # test another build (e.g. an older commit)
 DCF_TRACE=1 make -C test system SCENARIOS=...               # log every generated DCF77 pulse
@@ -43,7 +86,24 @@ Output: one line per scenario (`ok` or `FAIL`, simulated and wall time). A failu
 FAIL  dst_spring.scn (simulated 245 s in 24.0 s)
 ```
 
-Every scenario also checks two invariants at the end: no unexpected reset (watchdog or crash) and never two anodes driven at the same time.
+### Scenarios
+
+| Scenario | Checks |
+|---|---|
+| `boot.scn` | blank EEPROM boots with defaults; the clock counts exactly one second per simulated second |
+| `dcf_sync.scn` | DCF77 sets the time on the second complete frame; the comma of tube 1 follows the pulses while syncing and goes off after; the display matches DCF77 to the second |
+| `dcf_reject.scn` | frames with bad parity leave the time unchanged; a valid signal afterwards syncs |
+| `dst_spring.scn` | 2026-03-29: 02:00 CET becomes 03:00 CEST |
+| `dst_autumn.scn` | 2026-10-25: 03:00 CEST becomes 02:00 CET, no flip-back (the `dstAdjusted` guard) |
+| `menu_date.scn` | plus/minus cycle time, date, week, alarm display; 60 s menu timeout |
+| `alarm.scn` | enable the alarm in the alarm display; it rings at the set time, mode snoozes, long mode stops it |
+| `stopwatch.scn` | stopwatch (Timer2) reads 60.0 s after 60.05 s; long mode resets it |
+| `countdown.scn` | countdown timer counts down, buzzes at zero, mode stops the buzzer |
+| `blanking.scn` | weekday profile 08-17 darkens the tubes at 08:00 and lights them at 17:00 |
+| `power_loss.scn` | without external power the tubes go dark and the time keeps running; it is correct when power returns |
+| `eeprom_persist.scn` | a setting survives power loss plus cold boot (power save writes the settings) |
+| `nightly_eeprom.scn` | the 01:00 write-back saves settings changed outside the settings menu |
+| `long/calibration.scn` | a crystal 200 ppm fast is measured over 30+ min between two syncs and `timerPeriod` is corrected by about +12,800 |
 
 ### Simulated hardware
 
@@ -63,10 +123,12 @@ Boot time is 2001-01-01 00:00 UTC, shown as 01:00:00 (time zone +1).
 
 One command per line, `#` starts a comment. Durations: `ms`, `s`, `min`, `h` (e.g. `1500ms`, `4min`). Display patterns have six characters, most significant tube first, with optional `:` or `.` separators: a digit, `-` for a dark tube, `?` for any.
 
+Drive the simulation:
+
 | Command | Meaning |
 |---|---|
 | `run <duration>` | simulate |
-| `run until display <pattern> [max <duration>]` | simulate until the display matches (default max 10 min), fail on timeout |
+| `run until display <pattern> [max <duration>]` | simulate until the display matches (default max 10 min); fails on timeout, so it is also a check |
 | `press <mode\|plus\|minus> [<duration>]` | press (default 150 ms) and release, then 150 ms for the debounce filter |
 | `hold <button>` / `release <button>` | press or release without simulating |
 | `dcf <YYYY-MM-DD> <HH:MM[:SS]> [UTC] [badparity] [drift <ppm>]` | start the DCF77 signal at that UTC time; `badparity` corrupts the minute parity; `drift` makes the DCF77 time base slower by `ppm` (same as a fast crystal) |
@@ -76,11 +138,16 @@ One command per line, `#` starts a comment. Durations: `ms`, `s`, `min`, `h` (e.
 | `setting <name> <value>` | patch a `Settings_t` field in the simulated EEPROM; takes effect at the next `reboot` (names: `settingsLayout` in `sim/board.c`) |
 | `reboot` | power-on reset, EEPROM kept |
 | `eeprom save\|load <file>` | dump or load the 1 KB EEPROM |
-| `expect display <pattern>` | display now (read once stable, not during a digit change) |
-| `expect comma <tube> on\|off` | comma of tube 0 (rightmost) .. 5 |
-| `expect buzzer on\|off` | buzzer pin active within the last second |
-| `expect setting <name> <min> [<max>]` | value of a `Settings_t` field in EEPROM (the firmware writes RAM settings back at 01:00 and on power loss) |
-| `print` | print the display (debugging) |
+| `print` | print the display with the simulated time (debugging, no check) |
+
+Check (the checkpoints; a mismatch fails the scenario):
+
+| Command | Passes if |
+|---|---|
+| `expect display <pattern>` | the display matches now (read once stable, not during a digit change) |
+| `expect comma <tube> on\|off` | the comma of tube 0 (rightmost) .. 5 is lit or dark |
+| `expect buzzer on\|off` | the buzzer pin was active / inactive within the last second |
+| `expect setting <name> <min> [<max>]` | the `Settings_t` field in EEPROM is in the range (the firmware writes RAM settings back at 01:00 and on power loss) |
 
 ### Adding a scenario
 

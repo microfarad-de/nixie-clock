@@ -18,8 +18,8 @@
 # The system tests run the firmware ELF as built (`make` in the repo root;
 # `make test` in the root builds it first),
 # the simavr submodule (`git submodule update --init test/sim/simavr`)
-# and libelf plus avr-libc headers (`brew install libelf osx-cross/avr/avr-gcc`,
-# both are installed with `brew install simavr`).
+# and libelf (`brew install libelf`). simavr bundles the AVR register headers
+# it needs; a Homebrew simavr package is not used.
 #
 
 CXX      ?= g++
