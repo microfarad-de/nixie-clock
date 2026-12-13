@@ -31,14 +31,16 @@
 #define MAX_JOBS   32
 #define CYCLES_PER_MS (SIM_FREQUENCY / 1000)
 
-static int verbose;
+static int verbose;  // -v: print every command with the simulated time
 
+/* Position in the scenario file, for error messages */
 typedef struct {
   const char *file;
   int         line;
 } Ctx;
 
 
+/* Simulated time since power-up as "m:ss.mmm" */
 static void simTime (char *out, size_t n) {
   uint64_t ms = board_ms ();
   snprintf (out, n, "%llu:%02llu.%03llu", (unsigned long long)(ms / 60000),
@@ -46,6 +48,10 @@ static void simTime (char *out, size_t n) {
 }
 
 
+/*
+ * Report a failed command: "file:line: [t=...] message". fmt takes exactly two %s
+ * arguments (pass "" for unused ones). Always returns -1, which ends the scenario.
+ */
 static int fail (const Ctx *c, const char *fmt, const char *a, const char *b) {
   char t[32];
   simTime (t, sizeof t);
@@ -83,6 +89,7 @@ static int normalizePattern (const char *in, char out[7]) {
 }
 
 
+/* Display matches a normalized pattern: '?' matches anything (also a dark tube) */
 static int matches (const char *display, const char *pattern) {
   for (int i = 0; i < 6; i++) {
     if (pattern[i] != '?' && pattern[i] != display[i]) return 0;
@@ -91,11 +98,13 @@ static int matches (const char *display, const char *pattern) {
 }
 
 
+/* 6 display characters as "HH:MM:SS" for messages */
 static void formatDisplay (const char *d, char out[16]) {
   snprintf (out, 16, "%c%c:%c%c:%c%c", d[0], d[1], d[2], d[3], d[4], d[5]);
 }
 
 
+/* Simulate ms milliseconds; 0, or -1 if the CPU stopped */
 static int runMs (long long ms) {
   return board_run_until (board_cycle () + (uint64_t)ms * CYCLES_PER_MS);
 }
@@ -112,6 +121,7 @@ static int readDisplay (char disp[7]) {
 }
 
 
+/* Button name -> Button_e; -1 if unknown */
 static int parseButton (const char *s) {
   if (!strcmp (s, "mode"))  return BTN_MODE;
   if (!strcmp (s, "plus"))  return BTN_PLUS;
@@ -134,16 +144,24 @@ static time_t parseUtc (const char *date, const char *clock) {
 }
 
 
+/*
+ * Execute one scenario command (argv[0]) with its arguments; the command reference is
+ * in test/README.md. Commands either drive the simulation (run, press, dcf, power, ...)
+ * or check its state (expect ...; run until display ... max is a check too).
+ * Returns 0 to continue with the next line, -1 if the scenario fails here.
+ */
 static int execute (const Ctx *c, int argc, char **argv) {
   const char *cmd = argv[0];
   char disp[7], pat[7], a[16], b[16];
 
+  // run <duration> | run until display <pattern> [max <duration>]
   if (!strcmp (cmd, "run")) {
     if (argc >= 4 && !strcmp (argv[1], "until") && !strcmp (argv[2], "display")) {
       if (normalizePattern (argv[3], pat)) return fail (c, "bad display pattern '%s'%s", argv[3], "");
       long long max = 600000;
       if (argc >= 6 && !strcmp (argv[4], "max")) max = parseDuration (argv[5]);
       if (max < 0) return fail (c, "bad duration%s%s", "", "");
+      // poll every 5 ms: fine enough to catch a blinking digit's lit phase (500 ms)
       uint64_t end = board_cycle () + (uint64_t)max * CYCLES_PER_MS;
       while (board_cycle () < end) {
         if (runMs (5)) return -1;
@@ -158,6 +176,7 @@ static int execute (const Ctx *c, int argc, char **argv) {
     return runMs (ms);
   }
 
+  // expect display|comma|buzzer|brightness|boost|setting ...: the checkpoints
   if (!strcmp (cmd, "expect")) {
     if (argc == 3 && !strcmp (argv[1], "display")) {
       if (normalizePattern (argv[2], pat)) return fail (c, "bad display pattern '%s'%s", argv[2], "");
@@ -178,6 +197,7 @@ static int execute (const Ctx *c, int argc, char **argv) {
       return fail (c, "expected buzzer %s within the last second%s", argv[2], "");
     }
     if (argc == 4 && !strcmp (argv[1], "brightness")) {
+      // measured over the next 200 ms (about 11 multiplex cycles), so this check simulates
       double pct;
       if (board_brightness (200, &pct)) return fail (c, "CPU stopped%s%s", "", "");
       if (verbose) printf ("    brightness %.1f%%\n", pct);
@@ -204,6 +224,10 @@ static int execute (const Ctx *c, int argc, char **argv) {
     return fail (c, "usage: expect display <pattern> | comma <tube> on|off | buzzer on|off | brightness <min%%> <max%%> | boost on|off | setting <name> <min> [<max>]%s%s", "", "");
   }
 
+  // press <button> [duration] | hold <button> | release <button>
+  // The firmware filters the button inputs (IIR on the ADC value), so a press needs some
+  // tens of ms to register; press uses 150 ms by default and 150 ms after the release.
+  // A press of 500 ms or more is a long press.
   if (!strcmp (cmd, "press") || !strcmp (cmd, "hold") || !strcmp (cmd, "release")) {
     if (argc < 2) return fail (c, "usage: %s <mode|plus|minus> [duration]%s", cmd, "");
     int btn = parseButton (argv[1]);
@@ -218,6 +242,7 @@ static int execute (const Ctx *c, int argc, char **argv) {
     return runMs (150);  // let the debounce filter see the release
   }
 
+  // dcf <date> <time> [UTC] [badparity] [drift <ppm>]: start the DCF77 signal (dcf.c)
   if (!strcmp (cmd, "dcf")) {
     if (argc < 3) return fail (c, "usage: dcf <YYYY-MM-DD> <HH:MM[:SS]> [UTC] [badparity] [drift <ppm>]%s%s", "", "");
     time_t utc = parseUtc (argv[1], argv[2]);
@@ -239,6 +264,7 @@ static int execute (const Ctx *c, int argc, char **argv) {
     return 0;
   }
 
+  // adc <A0..A7> <mV>: light sensor A0, supercapacitor A7, ...
   if (!strcmp (cmd, "adc")) {
     if (argc != 3 || (argv[1][0] != 'A' && argv[1][0] != 'a')) return fail (c, "usage: adc <A0..A7> <millivolts>%s%s", "", "");
     board_adc (atoi (argv[1] + 1), (uint32_t)atoi (argv[2]));
@@ -258,6 +284,7 @@ static int execute (const Ctx *c, int argc, char **argv) {
     return 0;
   }
 
+  // setting <name> <value>: patch the EEPROM copy, applies at the next reboot
   if (!strcmp (cmd, "setting")) {
     if (argc != 3) return fail (c, "usage: setting <Settings_t field> <value>  (then: reboot)%s%s", "", "");
     int rv = board_setting (argv[1], atoi (argv[2]));
@@ -284,6 +311,12 @@ static int execute (const Ctx *c, int argc, char **argv) {
 }
 
 
+/*
+ * Run one scenario file on a fresh simulator: execute its lines until the end or the
+ * first failure ('#' starts a comment), then check the invariants of every scenario
+ * (no unexpected reset, never two anodes at once). Prints one "ok"/"FAIL" line with
+ * the simulated and wall-clock time. Returns 0 if the scenario passed.
+ */
 static int runScenario (const char *elf, const char *path) {
   FILE *f = fopen (path, "r");
   if (!f) {
@@ -369,6 +402,13 @@ static int finishJob (Job pool[], int poolSize) {
 }
 
 
+/*
+ * nixie-sim [-v] [-j jobs] <firmware.elf> <scenario.scn>...
+ * Runs every scenario in its own child process (fork), at most <jobs> at a time.
+ * A child's output goes to a temporary file and is printed when it finishes, so the
+ * output of parallel scenarios does not interleave. Exit code 0 if all passed,
+ * 1 if any failed, 2 on a usage or system error.
+ */
 int main (int argc, char **argv) {
   int jobs = (int)sysconf (_SC_NPROCESSORS_ONLN);
   int opt;

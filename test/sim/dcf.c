@@ -25,12 +25,16 @@
 #include "sim.h"
 #include "sim_cycle_timers.h"
 
+/*
+ * Generator state. The signal is driven by one simavr cycle timer (dcfTimer) that fires
+ * twice per second: at the start of the second (pulse begins) and at the end of the pulse.
+ */
 static struct {
   int      active;
   time_t   baseUtc;        // UTC second that starts at baseCycle
   uint64_t baseCycle;      // avr->cycle at which baseUtc starts
   double   cyclesPerSec;   // > SIM_FREQUENCY: the DCF time base runs slower than the simulated crystal
-  int      badParity;
+  int      badParity;      // corrupt the minute parity bit (frames must be rejected)
   long     second;         // index of the current second since baseUtc
   int      pulseHigh;      // 1 while the pin is pulled LOW (pulse active)
 } dcf;
@@ -52,6 +56,7 @@ static time_t lastSunday0100Utc (int year, int month) {
 }
 
 
+/* German summer time (CEST) in effect at this UTC instant (EU rule) */
 static int isCest (time_t utc) {
   struct tm g;
   gmtime_r (&utc, &g);
@@ -60,12 +65,14 @@ static int isCest (time_t utc) {
 }
 
 
+/* Store value (0..99) as BCD, least significant bit first, into count frame bits from first */
 static void putBcd (uint8_t bits[60], int first, int count, int value) {
   int bcd = (value / 10) << 4 | (value % 10);
   for (int i = 0; i < count; i++) bits[first + i] = (bcd >> i) & 1;
 }
 
 
+/* Even parity bit over frame bits first..last (DCF77 parity bits 28, 35 and 58) */
 static int parity (const uint8_t bits[60], int first, int last) {
   int p = 0;
   for (int i = first; i <= last; i++) p ^= bits[i];
@@ -73,7 +80,13 @@ static int parity (const uint8_t bits[60], int first, int last) {
 }
 
 
-/* Encode the frame transmitted during the minute that starts at minuteUtc */
+/*
+ * Encode the frame transmitted during the minute that starts at minuteUtc. DCF77 announces
+ * the next minute: the time decoded at the minute mark is the time that starts there.
+ * Bits: 17/18 CEST/CET, 20 start of time, 21-27 minute, 29-34 hour, 36-41 day of month,
+ * 42-44 weekday (1 = Monday), 45-49 month, 50-57 year (00..99), 28/35/58 parity.
+ * Bits 0-16 (weather, call bit, announcements) stay 0.
+ */
 static void encodeFrame (time_t minuteUtc, uint8_t bits[60]) {
   time_t next = minuteUtc + 60;
   int cest = isCest (next);
@@ -98,12 +111,22 @@ static void encodeFrame (time_t minuteUtc, uint8_t bits[60]) {
 }
 
 
+/*
+ * Absolute cycle at which a second of the signal starts. Computed from the base, not by
+ * adding up periods, so rounding does not accumulate; with drift the DCF77 second is
+ * longer or shorter than SIM_FREQUENCY cycles.
+ */
 static avr_cycle_count_t secondStart (avr_t *avr, long second) {
   (void)avr;
   return dcf.baseCycle + (avr_cycle_count_t)(second * dcf.cyclesPerSec + 0.5);
 }
 
 
+/*
+ * simavr cycle timer callback: at the start of a second pull the pin LOW for 100 ms
+ * (bit 0) or 200 ms (bit 1), or send nothing in second 59; at the end of a pulse release
+ * the pin. Returns the absolute cycle of the next call (0 stops the timer).
+ */
 static avr_cycle_count_t dcfTimer (struct avr_t *avr, avr_cycle_count_t when, void *param) {
   (void)param;
   if (!dcf.active) return 0;
@@ -137,6 +160,12 @@ static avr_cycle_count_t dcfTimer (struct avr_t *avr, avr_cycle_count_t when, vo
 }
 
 
+/*
+ * Start transmitting: the current simulated moment becomes UTC utc (start of that second).
+ * driftPpm > 0 makes the DCF77 seconds longer than the simulated crystal's, i.e. the
+ * clock's crystal appears fast by that amount (crystal drift calibration tests).
+ * badParity corrupts the minute parity of every frame. Restarts a running signal.
+ */
 void dcf_start (avr_t *avr, time_t utc, double driftPpm, int badParity) {
   dcf_stop (avr);
   dcf.active       = 1;
@@ -151,6 +180,7 @@ void dcf_start (avr_t *avr, time_t utc, double driftPpm, int badParity) {
 }
 
 
+/* Stop transmitting and leave the pin HIGH (receiver idle, no signal) */
 void dcf_stop (avr_t *avr) {
   if (dcf.active) avr_cycle_timer_cancel (avr, dcfTimer, NULL);
   if (dcf.pulseHigh) board_dcf_pin (1);
@@ -159,6 +189,7 @@ void dcf_stop (avr_t *avr) {
 }
 
 
+/* Signal being transmitted */
 int dcf_active (void) {
   return dcf.active;
 }
