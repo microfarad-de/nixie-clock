@@ -1,0 +1,38 @@
+# Nixie Clock firmware
+
+DCF77 radio-controlled 6-tube (IN-8-2) Nixie clock. Arduino C++ for an ATmega328P (Arduino Pro Mini, 8-bit AVR, 2 KB RAM, 1 KB EEPROM). Current version is in `nixie-clock.ino` (`VERSION_MAJOR/MINOR/MAINT`). GPL v3.
+
+## Layout
+
+- `nixie-clock.ino` - everything central: `setup()`/`loop()`, Timer1/Timer2 ISRs, DCF77 sync and drift calibration, EU DST, settings (`Settings_t` + `SettingsLut`), menu state machine, power saving.
+- `Nixie.{h,cpp}` - multiplexed display driver (K155ID1 BCD decoder, 6 anodes, commas). `Nixie.refresh()` must be called often.
+- `Brightness.{h,cpp}` - light-sensor auto-dimming, brightness LUT in EEPROM, boost pin.
+- `Features.{h,cpp}` - `BuzzerClass`, `AlarmClass`, `CdTimerClass`, `StopwatchClass`, `ChronoClass`.
+- `BuildDate.h` - build date (include is commented out in the `.ino`).
+- `src/` - git submodules (TimerOne, TimerTwo, Dcf, Adc, Button, Nvm, MathMf). Do not edit them here; they live in separate repos. Init with `git submodule update --init` (URLs use SSH).
+- `arduino-mk/` - submodule, Arduino-Makefile used by `Makefile`.
+- `doc/` - schematic PNG, BOM, user manual PDF.
+- `release.sh` - stamps version/date into the `.ino` header and zips the source with submodules.
+
+## Build
+
+- Arduino IDE: the parent folder name must equal the sketch name (`nixie-clock`). Open `nixie-clock.ino`, Verify/Upload.
+- CLI: `make` via `Makefile` (needs `ARDUINO_DIR`, `ARDMK_DIR`, `MONITOR_PORT` env vars). Requires the custom bootloader from github.com/microfarad-de/bootloader.
+- Debug flags are `#define`s at the top of `nixie-clock.ino`: `SERIAL_DEBUG` (RS232 log at 115200; disables buzzer and brightness boost because they share pins 0/1), `DEBUG_VALUES` (extra service-menu values), `NIXIE_UPTIME_RESET`. Keep them commented out in commits.
+- There are no automated tests. Verify changes by compiling and, when possible, on hardware or with `SERIAL_DEBUG`.
+
+## Conventions and gotchas
+
+- Cooperative loop, no RTOS: keep `loop()` steps short and keep calling `Nixie.refresh()` between steps, otherwise the display flickers. Never block (no `delay()`).
+- Shared state with ISRs: `G.timer1TickFlag`, `timer2*Counter`, system time. Use `volatile`, and `cli()/sei()` around multi-byte writes (see `syncToDcf`).
+- RAM and flash are tight: use `F("...")` for strings, avoid `String`, `float` and heap allocation.
+- `Settings_t` is stored raw in EEPROM at address 0, and the brightness LUT follows it. Changing the struct layout or size invalidates stored data and moves `EEPROM_BRIGHTNESS_ADDR`. Add new fields by consuming a `reserved*` slot, keep the size unchanged, and add a `SettingsLut` entry (id digits, min, max, default) if it is user-editable. Bump `SETTINGS_LUT_SIZE` when adding entries.
+- `SettingsLut` values are `int8_t`; bools are stored as 0/1.
+- Time: `G.systemTime` is UTC; `G.localTm` is the local time derived via `convertToLocalTime()` (time zone + DST). DST is automatic EU only (`dstAutoAdjustEU`, time zones 0..2) when `Settings.dstEnabled == 2`. `dstAdjusted` in `loop()` prevents the October change from flipping back; do not remove it.
+- DCF sync is weekly (`DCF_SYNC_WDAY`/`DCF_SYNC_HOUR`) or hourly while `G.manuallyAdjusted`. Crystal drift calibration (`timerCalibrate`) only runs when the gap since the last sync is over 30 min.
+- Menu enums in `MenuState_e` come in `_E` (entry) / non-`_E` pairs and the code relies on their exact order; do not reorder.
+- Style: 2-space indent, `Type name (args)` with a space before the parenthesis, each function followed by a `/*********/` separator, section banners in `/***** ... *****/` blocks.
+
+## Docs
+
+- Keep `README.md` and the version/date header in `nixie-clock.ino` accurate. `release.sh` rewrites the header Version/Date lines.
