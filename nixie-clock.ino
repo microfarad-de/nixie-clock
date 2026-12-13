@@ -124,11 +124,15 @@
 // pin for controlling the brightness boosting feature
 #define BRIGHTNESS_PIN 0
 
+// push buttons: digital inputs with external pull-ups, active LOW (no internal pull-up)
+#define NUM_BUTTONS    3
+#define BUTTON0_PIN    A2  // button 0 - "mode"
+#define BUTTON1_PIN    A3  // button 1 - "increase"
+#define BUTTON2_PIN    A1  // button 2 - "decrease"
+#define BUTTON_DEBOUNCE_SAMPLES 10  // Button.read () samples every 2 ms: press/release after ~20 ms
+
 // analog pins
-#define NUM_APINS      5   // total number of hardware analog pins in use for non-blocking ADC
-#define BUTTON0_APIN   A2  // button 0 - "mode"
-#define BUTTON1_APIN   A3  // button 1 - "increase"
-#define BUTTON2_APIN   A1  // button 2 - "decrease"
+#define NUM_APINS      2   // total number of hardware analog pins in use for non-blocking ADC
 #define LIGHTSENS_APIN A0  // light sensor
 #define EXTPWR_APIN    A6  // measures external power voltage
 #define VOLTAGE_APIN   A7  // measures the retention super capacitor voltage
@@ -291,8 +295,11 @@ struct G_t {
   volatile uint8_t printTickCount     = 0;     // incremented by the Timer1 ISR every second
 #endif
 
-  // analog pins as an array
-  const uint8_t analogPin[NUM_APINS] = { BUTTON0_APIN, BUTTON1_APIN, BUTTON2_APIN, LIGHTSENS_APIN, EXTPWR_APIN };
+  // analog pins as an array (read in turn by adcRead)
+  const uint8_t analogPin[NUM_APINS] = { LIGHTSENS_APIN, EXTPWR_APIN };
+
+  // push button pins, in the order of the Button array
+  const uint8_t buttonPin[NUM_BUTTONS] = { BUTTON0_PIN, BUTTON1_PIN, BUTTON2_PIN };
 
   // dynamically defines the order of the menu items
   MenuState_e menuOrder[MENU_ORDER_LIST_SIZE] = { SHOW_STOPWATCH_E, SHOW_TIMER_E, SHOW_SERVICE_E };
@@ -301,7 +308,7 @@ struct G_t {
 /*
  * Various objects
  */
-ButtonClass Button[NUM_APINS]; // array of push button objects
+ButtonClass Button[NUM_BUTTONS]; // push buttons: 0 mode, 1 increase, 2 decrease
 AlarmClass Alarm;              // alarm clock object
 CdTimerClass CdTimer;          // countdown timer object
 StopwatchClass Stopwatch;      // stopwatch object
@@ -322,6 +329,7 @@ void timerCalibrate (time_t, int32_t);
 void timerCalculate (void);
 void updateDigits (void);
 void adcRead (void);
+void buttonRead (void);
 void powerSave (void);
 void reorderMenu (int8_t);
 uint8_t weekDay (void);
@@ -344,6 +352,12 @@ void setup() {
   // unused pins must not float
   pinMode (UNUSED0_PIN, INPUT_PULLUP);
   pinMode (UNUSED1_PIN, INPUT_PULLUP);
+
+  // push buttons
+  for (i = 0; i < NUM_BUTTONS; i++) {
+    pinMode (G.buttonPin[i], INPUT);
+    Button[i].initialize (G.buttonPin[i], LOW, BUTTON_DEBOUNCE_SAMPLES);
+  }
 
 #ifdef SERIAL_DEBUG
   // initialize serial port
@@ -606,6 +620,8 @@ void loop() {
   Nixie.refresh ();
 
   adcRead ();               // process the ADC channels
+
+  buttonRead ();            // read and debounce the push buttons
 
   Nixie.refresh ();
 
@@ -1086,12 +1102,12 @@ void updateDigits () {
 void adcRead (void) {
   static uint8_t chanIdx = 0;
   static uint32_t lightsensTs = 0;
-  static int32_t avgVal[NUM_APINS] = { 1023, 1023, 1023 };
+  static int32_t avgVal[NUM_APINS];  // filtered light sensor value (starts at 0)
   uint32_t ts;
   int16_t adcVal;
   uint8_t val;
 
-  // start ADC for the current button (will be ignored if already started)
+  // start ADC for the current channel (will be ignored if already started)
   Adc.start (G.analogPin[chanIdx]);
 
   // check if ADC finished detecting the value
@@ -1105,7 +1121,8 @@ void adcRead (void) {
     // process light sensor value
     if (G.analogPin[chanIdx] == LIGHTSENS_APIN) {
      // reduce light sensor sampling frequency
-     // disable auto-brightness when a button is pressed to avoid ADC channel cross-talk
+     // pause auto-brightness while a button is pressed (keeps the LUT entry steady while
+     // the brightness is adjusted manually)
      // disable auto-brightness during cathode poisoning prevention
      if (ts - lightsensTs > 150 && !Button[0].pressed && !Button[1].pressed && !Button[2].pressed && !Nixie.cppEnabled) {
         avgVal[chanIdx] = (avgVal[chanIdx] * 31 + (int32_t)adcVal) >> 5;  // IIR low-pass filtering for smooth transitions
@@ -1118,21 +1135,28 @@ void adcRead (void) {
     else if (G.analogPin[chanIdx] == EXTPWR_APIN) {
       if (adcVal < 512) powerSave();  // enable power save mode if external power is lost
     }
-    // process button values
-    else {
-      avgVal[chanIdx] = (avgVal[chanIdx] * 31 + (int32_t)adcVal) >> 5;  // IIR low-pass filtering for button debouncing
-      if (avgVal[chanIdx] < 400) {
-        if (Button[chanIdx].pressed == false) Nixie.resetBlinking();    // synchronize digit blinking with the rising edge of a button press
-        Button[chanIdx].press ();
-      }
-      else {
-        Button[chanIdx].release ();
-      }
-    }
     chanIdx++;
     if (chanIdx >= NUM_APINS) chanIdx = 0;
   }
 
+}
+/*********/
+
+
+
+/***********************************
+ * Read the push buttons
+ * (digital inputs, debounced by Button.read ())
+ ***********************************/
+void buttonRead (void) {
+  uint8_t i;
+  bool wasPressed;
+
+  for (i = 0; i < NUM_BUTTONS; i++) {
+    wasPressed = Button[i].pressed;
+    Button[i].read ();
+    if (Button[i].pressed && !wasPressed) Nixie.resetBlinking ();  // synchronize digit blinking with the rising edge of a button press
+  }
 }
 /*********/
 

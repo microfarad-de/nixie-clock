@@ -148,6 +148,10 @@ static void applyInputs (void) {
   for (int ch = 0; ch < 8; ch++) {
     avr_raise_irq (avr_io_getirq (avr, AVR_IOCTL_ADC_GETIRQ, ADC_IRQ_ADC0 + ch), adcMv[ch]);
   }
+  for (int b = 0; b < BTN_COUNT; b++) {
+    // the digital level of the button pins follows their voltage (A1..A3 = PC1..PC3)
+    avr_raise_irq (avr_io_getirq (avr, AVR_IOCTL_IOPORT_GETIRQ ('C'), buttonAdc[b]), adcMv[buttonAdc[b]] > 2500);
+  }
   avr_raise_irq (avr_io_getirq (avr, AVR_IOCTL_IOPORT_GETIRQ ('D'), 3), dcfPinLevel);
 }
 
@@ -222,9 +226,14 @@ int board_run_until (uint64_t cycle) {
 }
 
 
-/* Press or release a button: the buttons pull their analog input to 0 V (pressed) */
+/*
+ * Press or release a button: its pin (A1..A3) goes to 0 V when pressed, 5 V when
+ * released. Both the voltage (older firmware read the buttons with the ADC) and the
+ * digital level are driven.
+ */
 void board_button (Button_e button, int pressed) {
   board_adc (buttonAdc[button], pressed ? 0 : 5000);
+  avr_raise_irq (avr_io_getirq (avr, AVR_IOCTL_IOPORT_GETIRQ ('C'), buttonAdc[button]), !pressed);
 }
 
 

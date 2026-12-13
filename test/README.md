@@ -130,11 +130,11 @@ By design: the calendar week is `week_of_year () + 1` (avr-libc), not ISO 8601; 
 |---|---|
 | Tubes | Anodes (pins 12, 11, 10, 7, 4, 2), BCD (9, 6, 5, 8) and comma (13) are watched; each tube's digit is latched when its anode goes high. A tube not lit for 40 ms is dark. Brightness = share of time an anode is high (the firmware shortens the on-time within each 3 ms tube slot; at most ~88%). Brightness values 0..99 map exponentially to the on-time (`onDurationLut` in `Nixie.cpp`, ~5% per step); the lowest ~20 values reach only ~21-85 µs in coarse steps (4 µs `micros ()` resolution and the polling main loop). |
 | Brightness boost | Pin 0 (PD0) is watched |
-| Buttons mode/plus/minus | A2/A3/A1 at 0 V (pressed) or 5 V |
+| Buttons mode/plus/minus | A2/A3/A1 at 0 V (pressed) or 5 V, driven both as digital level (the firmware reads them as digital inputs, debounced over ~20 ms by `Button.read ()`) and as voltage (older firmware read them with the ADC) |
 | DCF77 receiver | Pin 3: complete DCF77 frames (time of the next minute, CET/CEST computed independently by the EU rule, parity bits), 100/200 ms pulses, no pulse in second 59 |
 | External power | A6 (5 V or 0 V) together with pin 3 (the receiver output is low without power) |
 | Supercapacitor | A7 = 1.0 V (930 counts against the internal 1.1 V reference, above the 800 deep sleep threshold); `adc A7 700` for deep sleep |
-| Light sensor | A0 = 2.5 V. On the board a photoresistor from A0 to ground with a 67 kOhm pull-up to 5 V: bright light pulls A0 towards 0 V (brightest LUT end), darkness towards 5 V (dimmest end). The harness sets the voltage directly, without a photoresistor model. The firmware filters it slowly, starting from 0 at boot (only the button channels of `avgVal` are initialized to 1023), so let 30 s pass before checking brightness. The filter `(avg * 31 + adc) >> 5` truncates: a rising voltage (the room getting darker) stops up to 31 counts short, so 5 V ends at about 992 counts, LUT index 61, never 62 or 63 |
+| Light sensor | A0 = 2.5 V. On the board a photoresistor from A0 to ground with a 67 kOhm pull-up to 5 V: bright light pulls A0 towards 0 V (brightest LUT end), darkness towards 5 V (dimmest end). The harness sets the voltage directly, without a photoresistor model. The firmware filters it slowly, starting from 0 at boot, so let 30 s pass before checking brightness. The filter `(avg * 31 + adc) >> 5` truncates: a rising voltage (the room getting darker) stops up to 31 counts short, so 5 V ends at about 992 counts, LUT index 61, never 62 or 63 |
 | Watchdog | simavr watchdog: in deep sleep its interrupt counts the seconds, 1.024 s each (128 kHz / 2^17) |
 | EEPROM | simavr EEPROM, starts erased (0xFF); survives `reboot` |
 

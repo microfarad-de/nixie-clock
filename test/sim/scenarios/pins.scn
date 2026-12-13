@@ -4,8 +4,8 @@
 # current; that matters most on the supercapacitor in power save. Unconnected
 # pins must be inputs with the internal pull-up. Used pins: tube anodes, BCD
 # and comma, buzzer (D1) and brightness boost (D0) are outputs; the DCF77
-# receiver (D3) drives its pin; A0..A3 read the light sensor and the buttons
-# through external circuits (a pull-up would falsify the voltage). A6/A7
+# receiver (D3) drives its pin; A0 reads the light sensor (ADC); A1..A3 are
+# the buttons, digital inputs with external pull-ups (no internal one). A6/A7
 # (external power, supercapacitor voltage) are analog-only pins and have no
 # configuration to check.
 
