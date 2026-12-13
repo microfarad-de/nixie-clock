@@ -855,9 +855,10 @@ time_t convertToUtcTime (time_t time) {
 void syncToDcf (void) {
   static bool coldStart = true;  // flag to indicate initial sync after power-up
   static bool dcfWasActive = true;
-  static int32_t lastDeltaMs = 0;
+  static int64_t lastDeltaMs = 0;
   uint8_t rv;
-  int32_t delta, deltaMs, ms;
+  int32_t delta, ms;
+  int64_t deltaMs;
   time_t timeSinceLastSync;
   time_t sysTime, dcfTime;
 
@@ -889,7 +890,7 @@ void syncToDcf (void) {
     dcfTime = mktime (&Dcf.currentTm);       // get the DCF77 timestamp (converted to UTC according to the value of tm_isdst)
 
     delta   = (int32_t)(sysTime - dcfTime);           // time difference between the system time and DCF77 time in seconds
-    deltaMs = delta * 1000 + ms;                      // above time difference in milliseconds
+    deltaMs = dcfDeltaMs (delta, ms);                 // above time difference in milliseconds (64-bit: 25 years after a cold start)
     timeSinceLastSync = dcfTime - G.lastDcfSyncTime;  // time elapsed since the last successful DCF77 synchronization in seconds
 
     // if no large time deviation has occurred or
@@ -909,7 +910,7 @@ void syncToDcf (void) {
 
       // calibrate timer1 to compensate for crystal drift
       if (calibrationAllowed (delta, timeSinceLastSync, G.manuallyAdjusted, coldStart)) {
-        timerCalibrate (timeSinceLastSync, deltaMs);
+        timerCalibrate (timeSinceLastSync, (int32_t)deltaMs);  // |delta| < 60 s here
       }
 
       PRINTLN (F("[syncToDcf] updated time"));

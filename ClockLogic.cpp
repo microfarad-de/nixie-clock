@@ -161,10 +161,22 @@ bool blankWindow (uint8_t mode, uint8_t startHr, uint8_t finishHr, uint8_t hour,
 
 
 /***********************************
+ * Deviation of the system time from a
+ * DCF77 timestamp in milliseconds
+ ***********************************/
+int64_t dcfDeltaMs (int32_t deltaSec, int32_t ms) {
+  return (int64_t)deltaSec * 1000 + ms;
+}
+/*********/
+
+
+
+/***********************************
  * Validate a decoded DCF77 timestamp
  ***********************************/
-bool dcfTimeAccepted (int32_t deltaMs, int32_t lastDeltaMs) {
-  return abs32 (deltaMs) < 500 || abs32 (deltaMs - lastDeltaMs) < 500;
+bool dcfTimeAccepted (int64_t deltaMs, int64_t lastDeltaMs) {
+  int64_t diff = deltaMs - lastDeltaMs;
+  return (deltaMs > -500 && deltaMs < 500) || (diff > -500 && diff < 500);
 }
 /*********/
 

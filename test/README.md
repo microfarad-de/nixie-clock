@@ -25,7 +25,10 @@ The submodule is a fork of upstream simavr, `github.com/microfarad-de/simavr`, b
 
 - Framework: `test.h` (`TEST`, `CHECK`, `CHECK_EQ`), runner `main.cpp`, one `test_<area>.cpp` per area, picked up by wildcard.
 - `make -C test unit FILTER=dst` runs only tests whose name contains `dst`.
-- `reference.h` holds verbatim copies of the pre-refactor firmware logic (commit `fae7b73`) as oracles; tests compare `ClockLogic` against them exhaustively. Do not change behavior there.
+- `reference.h` holds verbatim copies of the pre-refactor firmware logic (commit `fae7b73`) as oracles; tests compare `ClockLogic` against them exhaustively. Do not change behavior there. These prove the refactoring kept the behavior, including any mistakes in the original.
+- Independent oracles, so that a wrong rule cannot agree with itself: the host's time zone database (`Europe/London`, `Europe/Berlin`, `Europe/Helsinki` for time zones 0-2) checks `dstActiveEU` for every hour 2000-2099, and the host C library (`gmtime_r`) checks `dayOfWeek` and `lastSundayOfMonth` for every day 1970-2199.
+- Prefer such independent oracles (standards, system libraries, hand-computed values) for new logic; when behavior changes on purpose, an equivalence test against `reference.h` has to go, the independent checks stay.
+- UBSan turns signed overflow into a test failure: `dcf_delta_ms_is_exact` fails on the old int32 `delta * 1000 + ms` in `syncToDcf` (the clock is ~25 years off after a cold start). That fix changes no observable behavior on the AVR (the overflow wrapped the same way for both frames), so no scenario can show it.
 
 ## System tests
 

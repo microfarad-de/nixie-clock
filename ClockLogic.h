@@ -93,12 +93,21 @@ bool dstOnHourChange (bool *dstActive, bool *dstAdjusted, bool autoEnabled,
 bool blankWindow (uint8_t mode, uint8_t startHr, uint8_t finishHr, uint8_t hour, uint8_t wday);
 
 /*
+ * Deviation of the system time from a decoded DCF77 timestamp in ms
+ * deltaSec: system time minus DCF77 time in seconds
+ * ms:       milliseconds elapsed since the last full second
+ * 64-bit: after a cold start the clock is about 25 years off (~8e11 ms),
+ * far beyond the int32 range.
+ */
+int64_t dcfDeltaMs (int32_t deltaSec, int32_t ms);
+
+/*
  * Accept a decoded DCF77 timestamp if the deviation from the system time is
  * small, or if two consecutive timestamps produce a similar deviation
- * deltaMs:     system time minus DCF77 time in ms
+ * deltaMs:     system time minus DCF77 time in ms (dcfDeltaMs)
  * lastDeltaMs: deltaMs of the previous decoded timestamp
  */
-bool dcfTimeAccepted (int32_t deltaMs, int32_t lastDeltaMs);
+bool dcfTimeAccepted (int64_t deltaMs, int64_t lastDeltaMs);
 
 /*
  * Check if a DCF77 synchronization may be used for crystal drift calibration

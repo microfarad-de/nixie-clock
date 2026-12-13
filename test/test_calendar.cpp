@@ -2,9 +2,29 @@
  * Calendar helpers: leap years, day of the week, last Sunday of a month
  */
 
+#include <ctime>
 #include "test.h"
 #include "reference.h"
 #include "../ClockLogic.h"
+
+
+/* Independent oracle: the host C library (gmtime_r) for every day 1970-2199 */
+TEST (day_of_week_matches_host_libc_1970_2199) {
+  const time_t end = 7258118400;  // 2200-01-01 00:00 UTC
+  struct tm d;
+  for (time_t t = 0; t < end; t += 86400) {
+    gmtime_r (&t, &d);
+    CHECK_EQ (dayOfWeek (d.tm_year + 1900, d.tm_mon, d.tm_mday), d.tm_wday);
+    if (d.tm_mday == 1) {  // last Sunday of the previous month: a Sunday, and the last one
+      time_t prev = t - 86400;
+      struct tm last;
+      gmtime_r (&prev, &last);
+      uint8_t sunday = lastSundayOfMonth (last.tm_year + 1900, last.tm_mon);
+      CHECK (sunday > last.tm_mday - 7 && sunday <= last.tm_mday);
+      CHECK_EQ ((last.tm_wday - (last.tm_mday - sunday) % 7 + 7) % 7, 0);
+    }
+  }
+}
 
 
 TEST (leap_years) {

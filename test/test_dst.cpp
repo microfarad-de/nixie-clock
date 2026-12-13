@@ -3,6 +3,9 @@
  */
 
 #include <vector>
+#include <string>
+#include <ctime>
+#include <cstdlib>
 #include "test.h"
 #include "reference.h"
 #include "../ClockLogic.h"
@@ -78,6 +81,51 @@ TEST (dst_transition_hours) {
   CHECK_EQ (dstActiveEU (2026, 3,  1,  0, 1), true);   // April
   CHECK_EQ (dstActiveEU (2026, 8, 30, 23, 1), true);   // September
   CHECK_EQ (dstActiveEU (2026, 10, 1,  0, 1), false);  // November
+}
+
+
+/*
+ * Independent oracle: the host's time zone database (tzdata, via localtime_r)
+ * for the EU zones with standard offset 0, 1, 2 (London, Berlin, Helsinki).
+ * The other DST tests compare against the original firmware code, which
+ * would agree with itself if the rule were wrong; this one would not.
+ *
+ * dstActiveEU() gets the local time as the clock shows it at the change of
+ * an hour, i.e. still with the DST status of the previous hour (in March the
+ * standard time hour, in October the daylight time hour). For every UTC hour
+ * 2000-2099 the test builds that local time and expects the tzdata status.
+ */
+TEST (dst_rule_matches_tz_database_2000_2099) {
+  static const char *zones[3] = { "Europe/London", "Europe/Berlin", "Europe/Helsinki" };
+  const char *oldTz = getenv ("TZ");
+  std::string savedTz = oldTz ? oldTz : "";
+
+  for (int8_t tz = 0; tz <= 2; tz++) {
+    setenv ("TZ", zones[tz], 1);
+    tzset ();
+    const time_t start = 946684800;   // 2000-01-01 00:00 UTC
+    const time_t end   = 4102444800;  // 2100-01-01 00:00 UTC
+    struct tm truth, shown;
+    localtime_r (&start, &truth);
+    bool prevDst = truth.tm_isdst > 0;
+    int changes = 0;
+
+    for (time_t t = start; t < end; t += 3600) {
+      localtime_r (&t, &truth);
+      bool dst = truth.tm_isdst > 0;
+      CHECK_EQ (truth.tm_gmtoff, (long)(tz + dst) * 3600);  // the zone matches the time zone setting
+      time_t local = t + (tz + prevDst) * 3600;              // what the clock shows at this hour change
+      gmtime_r (&local, &shown);
+      CHECK_EQ (dstActiveEU (shown.tm_year + 1900, shown.tm_mon, shown.tm_mday, shown.tm_hour, tz), dst);
+      if (dst != prevDst) changes++;
+      prevDst = dst;
+    }
+    CHECK_EQ (changes, 200);  // two changes a year
+  }
+
+  if (oldTz) setenv ("TZ", savedTz.c_str (), 1);
+  else       unsetenv ("TZ");
+  tzset ();
 }
 
 
