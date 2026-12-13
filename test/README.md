@@ -16,7 +16,7 @@ git submodule update --init test/sim/simavr
 brew trust osx-cross/avr && brew install simavr   # brings libelf and the avr-libc headers
 ```
 
-The Homebrew simavr itself is not used: simavr 1.8 runs phase correct PWM timers (TimerOne, TimerTwo) at twice the real interrupt rate, so the clock would run 2x fast. `test/Makefile` copies the submodule to `test/build/simavr`, applies `sim/simavr-timer.patch` (the header of that file explains the fix) and builds `libsimavr.a` from the copy. The submodule itself stays unmodified.
+The Homebrew simavr itself is not used: simavr 1.8 runs phase correct PWM timers (TimerOne, TimerTwo) at twice the real interrupt rate, so the clock would run 2x fast, and it misses the immediate tick after a timer restart that the DCF77 sync relies on. `test/Makefile` copies the submodule to `test/build/simavr`, applies `sim/simavr-timer.patch` (the header of that file explains the fix) and builds `libsimavr.a` from the copy. The submodule itself stays unmodified.
 
 ## Unit tests
 
@@ -96,5 +96,5 @@ A bug fix in firmware behavior (not only `ClockLogic`) gets a scenario that fail
 
 - `Settings_t` field offsets are hard-coded in `sim/board.c`; update them when the struct changes (`setting` fails if the reset code is not at its offset).
 - Deep sleep (supercapacitor below threshold, watchdog interrupt time keeping) is not covered yet.
-- `long/calibration.scn` currently fails: after a DCF77 sync the clock runs 1 s behind in the simulation, and the next calibration counts that second as drift. Whether the real chip behaves the same is open (see the comment in the scenario).
+- Timer behavior that simavr 1.8 gets wrong and `sim/simavr-timer.patch` fixes: phase correct PWM periods (2x too fast), unmapped Timer2 modes 1 and 5, and the immediate overflow after stopping a timer, writing TCNT = 0 and starting it (which `syncToDcf` relies on; checked on hardware). The patch header explains each.
 - simavr's sleep callback waits in real time; `board.c` replaces it, so power save mode does not slow the simulation down.

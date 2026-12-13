@@ -19,15 +19,15 @@ expect comma 1 off
 # below relies on that)
 run until display 18:0?:?? max 4min
 
-# Displayed time follows the transmitted time. DCF time at this point is
-# 17:02:01 UTC (simulated time minus 1 s, plus 17:00:00). In the simulation
-# the display lags the DCF time by 1 s after a sync (syncToDcf sets
-# dcfTime - 1 at the second-0 edge and the next Timer1 tick comes 1 s later);
-# whether the hardware does the same is an open question, so allow 0..1 s.
-run 2min                         # DCF time 17:04:01.01 = 18:04:01 CET
-expect display 18:04:0?
-run 30s
-expect display 18:04:3?
+# The display follows the transmitted time to the second, without lag:
+# syncToDcf sets dcfTime - 1 and restarts Timer1, whose first tick comes at
+# once (hardware behavior, modeled by simavr-timer.patch item 3).
+# DCF time here = simulated time - 1 s + 17:00:00 UTC; the sync happened at
+# the second-0 edge of 17:02 UTC, a few ms ago.
+run 2500ms                       # DCF time 17:02:02.5 = 18:02:02 CET
+expect display 18:02:02
+run 2min                         # DCF time 17:04:02.5
+expect display 18:04:02
 
 # after a successful sync the reception is paused: no indicator
 run 2s
