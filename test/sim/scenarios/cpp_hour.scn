@@ -1,0 +1,25 @@
+# Cathode poisoning prevention at a preset hour (mode 1)
+#
+# During the hour cppStartHr (default 04) every 10 s, at seconds x0, all tubes
+# cycle through all digits for about 4 s with all commas lit, at maximum
+# brightness. It overrides screen blanking: the default profile 2 (every day
+# 02-05) blanks the display until 04:00, then the effect lights it.
+
+run 1s
+setting cathodePoisonPrevent 1
+reboot
+run 3s
+dcf 2026-12-19 02:56:00 UTC      # Saturday 03:56 CET, blanked by profile 2
+run until display ------ max 4min
+nodcf
+
+run until display 04:00:05 max 6min  # the effect of 04:00:00 is over
+expect comma 3 off
+run 5500ms                       # 04:00:10.5..11.5: effect running
+expect comma 0 on
+expect comma 3 on
+expect comma 5 on
+expect brightness 85 90          # maximum brightness during the effect
+run 4s                           # 04:00:14.5..15.5: over
+expect display 04:00:1?
+expect comma 3 off

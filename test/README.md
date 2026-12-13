@@ -96,11 +96,19 @@ FAIL  dst_spring.scn (simulated 245 s in 24.0 s)
 | `dst_spring.scn` | 2026-03-29: 02:00 CET becomes 03:00 CEST |
 | `dst_autumn.scn` | 2026-10-25: 03:00 CEST becomes 02:00 CET, no flip-back (the `dstAdjusted` guard) |
 | `menu_date.scn` | plus/minus cycle time, date, week, alarm display; 60 s menu timeout |
+| `set_time.scn` | manual time and date setting: hour/minute wrap, seconds reset, day wrap, day clamped to the month length, calendar week adjustment; DST re-evaluated by the date setting (no jump at the next hour change); a DCF77 resync at the next full hour after a manual change |
+| `settings_menu.scn` | settings editor via the service display: all 16 settings in order, wrap at both limits, negative values (comma), drift correction, auto brightness and boost toggles; a changed time zone applies at once; values reach the EEPROM |
+| `alarm_set.scn` | alarm time and day mode set in the menu (all modes, both directions); on a Saturday a weekdays alarm stays silent and a weekends alarm rings; long plus stops it; values reach the EEPROM |
 | `alarm.scn` | enable the alarm in the alarm display; it rings at the set time, mode snoozes, long mode stops it |
-| `stopwatch.scn` | stopwatch (Timer2) reads 60.0 s after 60.05 s; long mode resets it |
+| `stopwatch.scn` | stopwatch (Timer2) reads 60.0 s after 60.05 s; long mode resets it; pause freezes the split time (blinking) while counting goes on |
 | `countdown.scn` | countdown timer counts down, buzzes at zero, mode stops the buzzer |
+| `service_menu.scn` | service display: the 5 values (Timer1 period, tube uptime, last sync date and time, firmware version) with their scrolling, plus/minus wrap |
 | `blanking.scn` | weekday profile 08-17 darkens the tubes at 08:00 and lights them at 17:00 |
+| `blanking_wake.scn` | profile 2: a button wakes the blanked display, the service display re-arms the blanking, the window end lights the tubes; permanent blanking (mode 4) |
+| `cpp_hour.scn` | cathode poisoning prevention at a preset hour (mode 1): every 10 s all digits cycle with commas lit at maximum brightness, overriding blanking |
+| `brightness.scn` | long minus dims, the light sensor (A0) moves along the brightness LUT, the LUT survives a cold boot, the boost pin takes over above 99 |
 | `power_loss.scn` | without external power the tubes go dark and the time keeps running; it is correct when power returns |
+| `deep_sleep.scn` | supercapacitor below the threshold: deep sleep on watchdog ticks keeps the time within seconds, DCF77 resync at once after power returns |
 | `eeprom_persist.scn` | a setting survives power loss plus cold boot (power save writes the settings) |
 | `nightly_eeprom.scn` | the 01:00 write-back saves settings changed outside the settings menu |
 | `long/calibration.scn` | a crystal 200 ppm fast is measured over 30+ min between two syncs and `timerPeriod` is corrected by about +12,800 |
@@ -109,12 +117,14 @@ FAIL  dst_spring.scn (simulated 245 s in 24.0 s)
 
 | Hardware | Simulation |
 |---|---|
-| Tubes | Anodes (pins 12, 11, 10, 7, 4, 2), BCD (9, 6, 5, 8) and comma (13) are watched; each tube's digit is latched when its anode goes high. A tube not lit for 40 ms is dark. |
+| Tubes | Anodes (pins 12, 11, 10, 7, 4, 2), BCD (9, 6, 5, 8) and comma (13) are watched; each tube's digit is latched when its anode goes high. A tube not lit for 40 ms is dark. Brightness = share of time an anode is high (the firmware shortens the on-time within each 3 ms tube slot; at most ~88%). |
+| Brightness boost | Pin 0 (PD0) is watched |
 | Buttons mode/plus/minus | A2/A3/A1 at 0 V (pressed) or 5 V |
 | DCF77 receiver | Pin 3: complete DCF77 frames (time of the next minute, CET/CEST computed independently by the EU rule, parity bits), 100/200 ms pulses, no pulse in second 59 |
 | External power | A6 (5 V or 0 V) together with pin 3 (the receiver output is low without power) |
-| Supercapacitor | A7 = 1.0 V (930 counts against the internal 1.1 V reference, above the 800 deep sleep threshold) |
-| Light sensor | A0 = 2.5 V |
+| Supercapacitor | A7 = 1.0 V (930 counts against the internal 1.1 V reference, above the 800 deep sleep threshold); `adc A7 700` for deep sleep |
+| Light sensor | A0 = 2.5 V; the firmware filters it slowly (starts at full scale), so let 30 s pass before checking brightness |
+| Watchdog | simavr watchdog: in deep sleep its interrupt counts the seconds, 1.024 s each (128 kHz / 2^17) |
 | EEPROM | simavr EEPROM, starts erased (0xFF); survives `reboot` |
 
 Boot time is 2001-01-01 00:00 UTC, shown as 01:00:00 (time zone +1).
@@ -147,6 +157,8 @@ Check (the checkpoints; a mismatch fails the scenario):
 | `expect display <pattern>` | the display matches now (read once stable, not during a digit change) |
 | `expect comma <tube> on\|off` | the comma of tube 0 (rightmost) .. 5 is lit or dark |
 | `expect buzzer on\|off` | the buzzer pin was active / inactive within the last second |
+| `expect brightness <min> <max>` | the anode on-time share (percent) over the next 200 ms, which this command simulates, is in the range (`-v` prints the value) |
+| `expect boost on\|off` | the brightness boost pin is high / low now |
 | `expect setting <name> <min> [<max>]` | the `Settings_t` field in EEPROM is in the range (the firmware writes RAM settings back at 01:00 and on power loss) |
 
 ### Adding a scenario
@@ -162,6 +174,8 @@ A bug fix in firmware behavior (not only `ClockLogic`) gets a scenario that fail
 ### Known simulation limits
 
 - `Settings_t` field offsets are hard-coded in `sim/board.c`; update them when the struct changes (`setting` fails if the reset code is not at its offset).
-- Deep sleep (supercapacitor below threshold, watchdog interrupt time keeping) is not covered yet.
-- Timer behavior that upstream simavr gets wrong and the fork's `timer-fixes` branch fixes: phase correct PWM periods (2x too fast), and the immediate overflow after stopping a timer, writing TCNT = 0 and starting it (which `syncToDcf` relies on; checked on hardware). Upstream fixed the unmapped Timer2 modes 1 and 5 itself (2026-08). Other simavr behavior is upstream's.
+- Timer behavior that upstream simavr gets wrong and the fork's `timer-fixes` branch fixes: phase correct PWM periods (2x too fast), the immediate overflow after stopping a timer, writing TCNT = 0 and starting it (which `syncToDcf` relies on; checked on hardware), and timers switched off in the power reduction register (PRR) still raising interrupts (Timer1 kept counting in deep sleep, `millis()` in power save). Upstream fixed the unmapped Timer2 modes 1 and 5 itself (2026-08). Other simavr behavior is upstream's.
+- A timer switched off in PRR keeps its phase in the simulation (no events, but the counter is not frozen as on the chip): after it is switched on again, its next tick can come up to one period earlier or later than on hardware.
+- Sleep modes do not stop clocks in simavr; the firmware switches its timers off in PRR anyway, which is modeled.
+- Checks exactly on a second boundary race the tick (the display updates a few ms after it): check mid-second, e.g. `run 3500ms` instead of `run 3s` after starting a signal at a full second.
 - simavr's sleep callback waits in real time; `board.c` replaces it, so power save mode does not slow the simulation down.

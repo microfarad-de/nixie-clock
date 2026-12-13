@@ -1,0 +1,32 @@
+# Deep sleep: power loss with the supercapacitor below the threshold
+#
+# Without external power the clock first enters light sleep (Timer1 keeps
+# exact time). When the supercapacitor voltage (A7, against the internal
+# 1.1 V reference) is below 800 counts, it switches to deep sleep: Timer1 off
+# (PRR), power-down mode, the watchdog interrupt counts the seconds (nominal
+# 1 s, in simavr 1.024 s, so the clock falls behind ~2.4%). On power return it
+# must resync to DCF77 at once. power_loss.scn covers light sleep.
+#
+# Monday 2026-12-14.
+
+run 1s
+dcf 2026-12-14 17:00:00 UTC
+run until display 18:0?:?? max 4min
+nodcf
+run until display 18:05:00 max 4min
+
+adc A7 700                       # 700 mV = 651 counts: below the threshold
+power off
+run 2s
+expect display ------
+run 118s                         # 2 min in deep sleep
+power on                         # true time 18:07:00
+dcf 2026-12-14 17:07:00 UTC
+run 3500ms                       # true time 18:07:03.5 (checks mid-second, not at a tick)
+expect display 18:07:0?          # the time survived, 2-3 s behind (Timer1 still
+                                 # counting during deep sleep would show 18:09)
+
+# the resync after deep sleep sets the exact time; without it the display
+# would still be 2-3 s behind (18:10:57)
+run 237s                         # true time 18:11:00.5
+expect display 18:11:00

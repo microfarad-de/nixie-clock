@@ -1,0 +1,54 @@
+# Display brightness: manual dimming, auto-adjustment by the light sensor,
+# the brightness LUT in EEPROM, and the brightness boost
+#
+# Brightness = share of time a tube anode is on (expect brightness, measured
+# over 200 ms): at most ~88% (2680 of 3000 µs per tube slot). Long plus/minus
+# in the time display changes the LUT entry of the current light level by one
+# step (of 99) every 50 ms; with auto-adjustment on (default) the other
+# entries follow, 1..4 steps per entry (brighter towards 0 V, dimmer towards
+# 5 V on A0). With boost on, values 100..133 switch the boost pin on.
+
+run 30s                          # the light sensor filter settles on 2.5 V (it starts at full scale)
+expect brightness 85 90          # default LUT: maximum
+expect boost off
+hold minus                       # long minus: dimmer
+run 3s
+release minus
+run 500ms
+expect display 01:00:3?          # a long press does not switch the display mode
+expect brightness 38 48          # about 50 of 99
+
+adc A0 5000                      # more light: dimmer end of the LUT
+run 30s
+expect brightness 12 18
+adc A0 0                         # dark: brighter end, capped at the maximum
+run 30s
+expect brightness 85 90
+adc A0 2500                      # back: the adjusted entry again
+run 30s
+expect brightness 38 48
+
+power off                        # powerSave() also writes the brightness LUT to EEPROM
+run 2s
+reboot                           # cold boot
+power on
+run 30s
+expect brightness 38 48          # the LUT survived
+
+setting brightnessBoost 1
+reboot
+run 30s
+expect brightness 38 48
+expect boost off
+hold plus                        # long plus: past 99 the boost takes over
+run 4s
+release plus
+run 500ms
+expect boost on
+expect brightness 68 82          # boost on, PWM = value - 34
+hold minus
+run 2s
+release minus
+run 500ms
+expect boost off                 # below 100 again
+expect brightness 72 86

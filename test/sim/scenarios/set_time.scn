@@ -1,0 +1,84 @@
+# Manual time and date setting (SET_HOUR .. SET_WEEK), and the DCF77 resync
+# at the next full hour that a manual change triggers
+#
+# DCF77 sets Saturday 2026-03-28 01:5x CET, the day before the spring DST
+# change. The time is then set by hand to 03:58 and the date to Sunday the
+# 29th, after the change: setting a time or date re-evaluates DST
+# (dstAutoAdjustEU) and stores local time - (time zone + DST) as UTC
+# (convertToUtcTime). Only the date setting crosses the change, so no hour
+# change re-evaluates DST before 04:00. Long mode opens SET_HOUR; mode steps through
+# hour, minute, second, day, month, year, calendar week; plus/minus change the
+# blinking digits; a long mode press leaves (date settings to the date display).
+
+run 1s
+setting blankScreenMode2 0       # the default 02-05 blanking would hide 03:58
+setting cathodePoisonPrevent 0   # no slot machine effect at 04:00
+reboot
+dcf 2026-03-28 00:50:00 UTC      # 01:50 CET (the boot time shows 01:00)
+run until display 01:5?:?? max 4min
+nodcf
+run until display 01:55:00 max 4min   # start at a known minute
+
+press mode 800ms                 # long mode: SET_HOUR
+press plus                       # 02
+press plus                       # 03 (still CET on the 28th)
+run until display 03:55:?? max 2s
+press mode                       # SET_MIN
+press plus                       # 56
+press plus                       # 57
+press plus                       # 58
+press plus                       # 59
+press plus                       # 00: wraps without changing the hour
+run until display 03:00:?? max 2s
+press minus                      # 59: wraps back
+press minus                      # 58
+run until display 03:58:?? max 2s
+press mode                       # SET_SEC
+press plus                       # seconds to 0 (they were < 30, so no minute carry)
+run until display 03:58:0? max 2s
+
+press mode                       # SET_DAY: date display DD.MM.YY
+run until display 28:03:26 max 2s
+press plus                       # 29
+press plus                       # 30
+press plus                       # 31
+run until display 31:03:26 max 2s
+press mode                       # SET_MONTH
+press minus                      # February: day 31 is clamped to 28
+run until display 28:02:26 max 2s
+press plus                       # March, the day stays 28
+run until display 28:03:26 max 2s
+press mode                       # SET_YEAR (unchanged)
+press mode                       # SET_WEEK: weekday 6 (Saturday), ISO week 13
+run until display -6:--:13 max 2s
+press plus                       # week adjustment +1
+run until display -6:--:14 max 2s
+press minus                      # back to 0
+run until display -6:--:13 max 2s
+press mode                       # SET_HOUR
+press mode                       # SET_MIN
+press mode                       # SET_SEC (no plus: the seconds keep running)
+press mode                       # SET_DAY
+press plus                       # Sunday the 29th, after the change: DST applies
+run until display 29:03:26 max 2s
+press mode 800ms                 # long mode: leave to the date display
+expect display 29:03:26
+press mode                       # time display
+expect display 03:58:??
+
+# DST: the date setting switched DST on, so 04:00 local stays 04:00. Had the
+# clock kept CET, the hour change at 04:00 would switch DST on and jump to
+# 05:00.
+run until display 03:59:59 max 2min
+dcf 2026-03-29 02:10:00 UTC      # = 04:10 CEST, the signal 10 min ahead of the clock
+run 1500ms
+expect display 04:00:0?
+run 5s
+expect display 04:00:0?
+
+# Resync: the manual change makes the clock sync again at the next full
+# hour (04:00) instead of waiting for the weekly sync; the DCF77 time wins.
+run until display 04:1?:?? max 5min
+power off                        # powerSave() writes the settings to EEPROM
+run 2s
+expect setting calWeekAdjust 0

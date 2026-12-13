@@ -30,7 +30,7 @@ DCF77 radio-controlled 6-tube (IN-8-2) Nixie clock. Arduino C++ for an ATmega328
 - `test/reference.h` holds verbatim copies of the pre-refactor firmware logic (commit `fae7b73`) as oracles; the tests prove `ClockLogic` matches them exhaustively. Do not change behavior there; it documents the old code.
 - Rules: new pure logic goes into `ClockLogic` with a unit test; a fix of firmware behavior (menu, display, DCF, power, EEPROM) gets a `.scn` scenario that fails without the fix. After changing firmware code run `make test` and report the flash/RAM delta.
 - Changing `Settings_t` layout: update `settingsLayout` in `test/sim/board.c`.
-- Not covered by the simulation: analog behavior (brightness PWM levels, real DCF77 noise), deep sleep, upload/bootloader. Verify those on hardware or with `SERIAL_DEBUG`.
+- Not covered by the simulation: real DCF77 noise, the analog side of the display (tube current, the boost circuit itself; the scenarios check the PWM duty and the boost pin), exact watchdog timing in deep sleep (simavr 1.024 s), upload/bootloader. Verify those on hardware or with `SERIAL_DEBUG`.
 
 ## Conventions and gotchas
 

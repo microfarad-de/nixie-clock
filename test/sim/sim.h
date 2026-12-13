@@ -44,6 +44,9 @@ int      board_display (char out[7]);               // 6 tubes, most significant
                                                     // returns 0 while a digit change is being scanned
 int      board_comma (int tube);                    // comma of tube (0 = rightmost) lit recently
 int      board_buzzer_active (uint64_t withinMs);   // buzzer pin was high within the last withinMs
+int      board_brightness (uint64_t windowMs, double *percent);  // anode on-time share over the next
+                                                    // windowMs (simulates it); 0 ok, -1 CPU stopped
+int      board_boost (void);                        // brightness boost pin (PD0) high
 int      board_eeprom_save (const char *path);
 int      board_eeprom_load (const char *path);
 void     board_reboot (void);                       // power-on reset keeping the EEPROM

@@ -177,6 +177,19 @@ static int execute (const Ctx *c, int argc, char **argv) {
       if (board_buzzer_active (1000) == want) return 0;
       return fail (c, "expected buzzer %s within the last second%s", argv[2], "");
     }
+    if (argc == 4 && !strcmp (argv[1], "brightness")) {
+      double pct;
+      if (board_brightness (200, &pct)) return fail (c, "CPU stopped%s%s", "", "");
+      if (verbose) printf ("    brightness %.1f%%\n", pct);
+      if (pct >= atof (argv[2]) && pct <= atof (argv[3])) return 0;
+      snprintf (a, sizeof a, "%.1f", pct);
+      return fail (c, "brightness %s%% outside the expected range%s", a, "");
+    }
+    if (argc == 3 && !strcmp (argv[1], "boost")) {
+      int want = !strcmp (argv[2], "on");
+      if (board_boost () == want) return 0;
+      return fail (c, "expected brightness boost %s%s", argv[2], "");
+    }
     if ((argc == 4 || argc == 5) && !strcmp (argv[1], "setting")) {
       int32_t value;
       int rv = board_setting_read (argv[2], &value);
@@ -188,7 +201,7 @@ static int execute (const Ctx *c, int argc, char **argv) {
       snprintf (a, sizeof a, "%ld", (long)value);
       return fail (c, "setting %s in EEPROM is %s, outside the expected range", argv[2], a);
     }
-    return fail (c, "usage: expect display <pattern> | comma <tube> on|off | buzzer on|off | setting <name> <min> [<max>]%s%s", "", "");
+    return fail (c, "usage: expect display <pattern> | comma <tube> on|off | buzzer on|off | brightness <min%%> <max%%> | boost on|off | setting <name> <min> [<max>]%s%s", "", "");
   }
 
   if (!strcmp (cmd, "press") || !strcmp (cmd, "hold") || !strcmp (cmd, "release")) {

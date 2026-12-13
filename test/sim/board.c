@@ -6,7 +6,7 @@
  *   BCD         bit 0..3  = pins 9, 6, 5, 8           = PB1, PD6, PD5, PB0
  *   comma       pin 13 = PB5
  *   DCF77       pin 3  = PD3 (input, idle HIGH, pulses LOW; also senses external power)
- *   buzzer      pin 1  = PD1
+ *   buzzer      pin 1  = PD1;  brightness boost  pin 0 = PD0
  *   buttons     mode = A2, plus = A3, minus = A1 (pressed < 400 ADC counts)
  *   light       A0;  external power A6 (< 512 counts enters power save);  supercap A7
  * Tube 0 is the rightmost tube (seconds units in the time display).
@@ -49,6 +49,8 @@ static uint64_t tubeLitCycle[6];
 static uint64_t commaLitCycle[6];
 static int      tubeEverLit[6];
 static int      anodesHigh, anodeOverlaps;
+static uint64_t anodeRiseCycle[6];
+static uint64_t anodeHighCycles;  // total time any anode was high (brightness PWM)
 static uint64_t buzzerHighCycle;
 static int      buzzerEverHigh;
 
@@ -90,10 +92,12 @@ static void portHook (struct avr_irq_t *irq, uint32_t value, void *param) {
       tubeLitCycle[i] = c;
       if (tubeCommaOn[i]) commaLitCycle[i] = c;
       tubeEverLit[i]  = 1;
+      anodeRiseCycle[i] = c;
       if (++anodesHigh > 1) anodeOverlaps++;
     }
     else if (was && !is) {
       if (anodesHigh > 0) anodesHigh--;
+      anodeHighCycles += c - anodeRiseCycle[i];
     }
   }
 
@@ -155,6 +159,7 @@ int board_init (const char *elfPath) {
   cycleOffset = lastCycle = 0;
   resets = expectedResets = 0;
   anodesHigh = anodeOverlaps = 0;
+  anodeHighCycles = 0;
   memset (tubeEverLit, 0, sizeof tubeEverLit);
   buzzerEverHigh = 0;
   return 0;
@@ -233,6 +238,24 @@ int board_comma (int tube) {
 }
 
 
+/*
+ * Display brightness: the share of time (percent) a tube anode is high over the next
+ * windowMs. The firmware dims by shortening the anode on-time within each 3 ms
+ * multiplexing slot (Nixie.cpp: up to MAX_ON_DURATION 2680 µs, so at most ~89%).
+ */
+int board_brightness (uint64_t windowMs, double *percent) {
+  uint64_t c0 = board_cycle (), h0 = anodeHighCycles;
+  if (board_run_until (c0 + windowMs * (SIM_FREQUENCY / 1000))) return -1;
+  *percent = 100.0 * (double)(anodeHighCycles - h0) / (double)(board_cycle () - c0);
+  return 0;
+}
+
+
+int board_boost (void) {
+  return portD & 1;  // brightness boost, pin 0 = PD0
+}
+
+
 int board_buzzer_active (uint64_t withinMs) {
   if (portD & (1 << 1)) return 1;
   return buzzerEverHigh && board_cycle () - buzzerHighCycle <= withinMs * (SIM_FREQUENCY / 1000);
@@ -284,7 +307,8 @@ static const struct { const char *name; int offset; int size; } settingsLayout[]
   { "brightnessAutoAdjust", 22, 1 }, { "brightnessBoost",      23, 1 },
   { "blankScreenMode2",     24, 1 }, { "blankScreenStartHr2",  25, 1 }, { "blankScreenFinishHr2", 26, 1 },
   { "alarmHour",            32, 1 }, { "alarmMinute",          33, 1 },
-  { "weekStartDay",         38, 1 },
+  { "alarmMode",            34, 2 }, { "alarmLastMode",        36, 2 },  // AlarmMode_e: 2-byte enum
+  { "weekStartDay",         38, 1 }, { "calWeekAdjust",        39, 1 },
 };
 #define SETTINGS_RESET_CODE_OFFSET 28  // uint32_t 0xDEADBEEF, little endian
 
