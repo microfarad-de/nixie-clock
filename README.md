@@ -2,9 +2,9 @@
 
 This is the C++ firmware source code of the DCF77 radio-controlled Nixie tube clock. The full description of this project can be found on www.microfarad.de/nixie-clock.
 
-The contents of this repository are organized as an Aduino project, meant to be compiled using the Arduino IDE. 
+The contents of this repository are organized as an Arduino project, meant to be compiled using the Arduino IDE. 
 
-This project uses Git submodules. In order to get its full source code, please clone this Git repository to your local workspace, then execute the follwoing command from within the repository's root directory: `git submodule update --init`.
+This project uses Git submodules. In order to get its full source code, please clone this Git repository to your local workspace, then execute the following command from within the repository's root directory: `git submodule update --init`.
 
 In order to build this project, please clone or download the contents of this repository to your local workspace. Please ensure that the name of the parent directory "nixie-clock" matches the base name of `nixie-clock.ino`. Open `nixie-clock.ino` in the Arduino IDE then hit the "Verify" or "Upload" buttons.
 
@@ -21,5 +21,5 @@ Unless stated otherwise within the source file headers, please feel free to use 
 
 ## Circuit Diagram
 
-The circuit diagram for this device can be found under the */doc* folder or can be downloaded using the follwoing link:
+The circuit diagram for this device can be found under the */doc* folder or can be downloaded using the following link:
 https://github.com/microfarad-de/nixie-clock/raw/master/doc/nixie-clock-schematic.png
