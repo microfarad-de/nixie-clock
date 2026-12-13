@@ -41,12 +41,12 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
- * Version: 5.3.0
- * Date:    April 03, 2026
+ * Version: 5.3.1
+ * Date:    December 13, 2026
  */
 #define VERSION_MAJOR 5  // Major version
 #define VERSION_MINOR 3  // Minor version
-#define VERSION_MAINT 0  // Maintenance version
+#define VERSION_MAINT 1  // Maintenance version
 
 
 
