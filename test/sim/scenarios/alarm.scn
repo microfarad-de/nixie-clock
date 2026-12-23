@@ -28,6 +28,8 @@ expect buzzer on
 press mode                       # snooze
 run 2s
 expect buzzer off
-press mode 800ms                 # long mode: stop the alarm
+expect comma 0 blinking
+press mode 800ms                 # long mode: cancel the snooze
 run 2s
 expect buzzer off
+expect comma 0 solid             # no longer snoozed, still enabled

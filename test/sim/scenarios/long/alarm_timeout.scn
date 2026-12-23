@@ -1,0 +1,21 @@
+# Alarm: stops by itself after ringing for 30 min
+#
+# No DCF77: boot time Monday 2001-01-01 01:00:00, alarm 01:01 on weekdays.
+
+run 1s
+setting cathodePoisonPrevent 0
+setting blankScreenMode2 0
+setting alarmHour 1
+setting alarmMinute 1
+setting alarmMode 5
+reboot
+run until display 01:01:0? max 70s
+run 29min                        # 01:30
+expect buzzer on
+expect blinks 3 5 4s
+run 70s                          # past 01:31
+expect buzzer off
+expect blinks 0 0 2s
+expect comma 0 solid             # not snoozed, still enabled
+run 9min                         # does not ring again after the snooze time
+expect buzzer off

@@ -121,6 +121,35 @@ static int readDisplay (char disp[7]) {
 }
 
 
+/* Simulate ms and count how often the whole display goes dark; -1 if the CPU stopped */
+static int countBlinks (long long ms) {
+  char disp[7];
+  int blinks = 0, wasDark = 0;
+  for (long long t = 0; t < ms; t += 5) {
+    if (runMs (5)) return -1;
+    board_display (disp);
+    int dark = matches (disp, "------");
+    if (dark && !wasDark) blinks++;
+    wasDark = dark;
+  }
+  return blinks;
+}
+
+
+/* Simulate ms and count the on/off changes of a comma, *on: lit at the end; -1 if the CPU stopped */
+static int countCommaChanges (int tube, long long ms, int *on) {
+  int changes = 0;
+  *on = board_comma (tube);
+  for (long long t = 0; t < ms; t += 5) {
+    if (runMs (5)) return -1;
+    int now = board_comma (tube);
+    if (now != *on) changes++;
+    *on = now;
+  }
+  return changes;
+}
+
+
 /* Button name -> Button_e; -1 if unknown */
 static int parseButton (const char *s) {
   if (!strcmp (s, "mode"))  return BTN_MODE;
@@ -188,8 +217,26 @@ static int execute (const Ctx *c, int argc, char **argv) {
     if (argc == 4 && !strcmp (argv[1], "comma")) {
       int tube = atoi (argv[2]);
       int want = !strcmp (argv[3], "on");
+      if (!strcmp (argv[3], "blinking") || !strcmp (argv[3], "solid")) {
+        // watched over the next 3 s
+        int on, changes = countCommaChanges (tube, 3000, &on);
+        if (changes < 0) return -1;
+        if (!strcmp (argv[3], "solid") ? (changes == 0 && on) : changes >= 4) return 0;
+        snprintf (a, sizeof a, "%d", changes);
+        return fail (c, "expected comma %s, on/off changes in 3 s: %s", argv[3], a);
+      }
+      if (!want && strcmp (argv[3], "off")) return fail (c, "bad comma state '%s'%s", argv[3], "");
       if (board_comma (tube) == want) return 0;
       return fail (c, "expected comma of tube %s %s", argv[2], argv[3]);
+    }
+    if (argc == 5 && !strcmp (argv[1], "blinks")) {
+      long long ms = parseDuration (argv[4]);
+      if (ms < 0) return fail (c, "bad duration '%s'%s", argv[4], "");
+      int blinks = countBlinks (ms);
+      if (blinks < 0) return -1;
+      if (blinks >= atoi (argv[2]) && blinks <= atoi (argv[3])) return 0;
+      snprintf (a, sizeof a, "%d", blinks);
+      return fail (c, "display went dark %s time(s) in %s", a, argv[4]);
     }
     if (argc == 3 && !strcmp (argv[1], "buzzer")) {
       int want = !strcmp (argv[2], "on");
@@ -229,7 +276,7 @@ static int execute (const Ctx *c, int argc, char **argv) {
       snprintf (a, sizeof a, "%ld", (long)value);
       return fail (c, "setting %s in EEPROM is %s, outside the expected range", argv[2], a);
     }
-    return fail (c, "usage: expect display <pattern> | comma <tube> on|off | buzzer on|off | brightness <min%%> <max%%> | boost on|off | pin <pin> input|input-pullup|output | setting <name> <min> [<max>]%s%s", "", "");
+    return fail (c, "usage: expect display <pattern> | comma <tube> on|off|blinking|solid | blinks <min> <max> <duration> | buzzer on|off | brightness <min%%> <max%%> | boost on|off | pin <pin> input|input-pullup|output | setting <name> <min> [<max>]%s%s", "", "");
   }
 
   // press <button> [duration] | hold <button> | release <button>

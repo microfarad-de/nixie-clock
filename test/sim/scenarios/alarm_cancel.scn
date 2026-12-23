@@ -1,0 +1,60 @@
+# Alarm: a long press of any button cancels an active snooze and blinks the
+# display once
+#
+# No DCF77: boot time Monday 2001-01-01 01:00:00, alarm 01:01 on weekdays.
+# Three rounds, one per button. alarm_snooze.scn covers ringing again.
+
+run 1s
+setting cathodePoisonPrevent 0
+setting blankScreenMode2 0
+setting alarmHour 1
+setting alarmMinute 1
+setting alarmMode 5
+
+# plus
+reboot
+run until display 01:01:0? max 70s
+run 1s
+expect buzzer on
+press plus                       # snooze, does not switch to the date display
+expect comma 0 blinking
+expect display 01:01:??
+hold plus
+expect blinks 1 1 2s             # cancelled: blinks once
+release plus
+run 500ms
+expect comma 0 solid
+expect buzzer off
+expect display 01:01:??
+
+# minus
+reboot
+run until display 01:01:0? max 70s
+run 1s
+expect buzzer on
+press minus
+expect comma 0 blinking
+hold minus
+expect blinks 1 1 2s
+release minus
+run 500ms
+expect comma 0 solid
+expect buzzer off
+expect display 01:01:??
+
+# mode, then wait past the snooze time
+reboot
+run until display 01:01:0? max 70s
+run 1s
+expect buzzer on
+press mode
+expect comma 0 blinking
+hold mode
+expect blinks 1 1 2s
+release mode
+run 500ms
+expect comma 0 solid
+expect display 01:01:??          # cancels the snooze, does not open the time setting
+run until display 01:10:00 max 10min
+expect buzzer off
+expect comma 0 solid

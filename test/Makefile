@@ -6,7 +6,7 @@
 #                         without building the firmware)
 #   make -C test unit     host unit tests for ClockLogic.cpp (g++, sanitizers)
 #   make -C test system   system tests: firmware ELF on simulated ATmega328P (simavr)
-#   make -C test system-long   slow system tests (sim/scenarios/long: drift calibration, 2-hour stopwatch limit)
+#   make -C test system-long   slow system tests (sim/scenarios/long: drift calibration, alarm timeout, 2-hour stopwatch limit)
 # Repo root equivalents: make test, test-unit, test-sim, test-sim-long.
 #   make -C test clean    remove test build output
 #

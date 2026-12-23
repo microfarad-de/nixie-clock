@@ -6,7 +6,7 @@ Two layers, both run from the command line on the Mac:
 |---|---|---|---|---|
 | Unit | `ClockLogic.cpp` compiled for the host with `g++`, ASan and UBSan | `make test-unit` | `make -C test unit` | ~2 s |
 | System (simulation) | the firmware ELF, unmodified, on a simulated ATmega328P (simavr) with simulated buttons, DCF77 receiver, tubes, power and EEPROM: scenarios in `sim/scenarios/` | `make test-sim` | `make -C test system` | ~80 s |
-| System, long | same, slow scenarios in `sim/scenarios/long/`: crystal drift calibration (~37 simulated minutes) and the stopwatch limit of 1:59:59.9 (2 simulated hours) | `make test-sim-long` | `make -C test system-long` | ~13 min |
+| System, long | same, slow scenarios in `sim/scenarios/long/`: crystal drift calibration (~37 simulated minutes), the 30 min alarm timeout and the stopwatch limit of 1:59:59.9 (2 simulated hours) | `make test-sim-long` | `make -C test system-long` | ~13 min |
 
 `make test` in the repository root runs unit and system (not long). The root simulation targets build the firmware first; the `make -C test` ones test whatever ELF is in `build-pro-16MHzatmega328/`, so run `make` first after changing firmware code. Options such as `SCENARIOS`, `VERBOSE` and `FILTER` (below) work with both.
 
@@ -105,7 +105,9 @@ FAIL  dst_spring.scn (simulated 245 s in 24.0 s)
 | `settings_menu.scn` | settings editor via the service display: all 16 settings in order, wrap at both limits, negative values (comma), drift correction, auto brightness and boost toggles; a changed time zone applies at once; values reach the EEPROM |
 | `alarm_set.scn` | alarm time and day mode set in the menu (all modes, both directions); on a Saturday a weekdays alarm stays silent and a weekends alarm rings; long plus stops it; values reach the EEPROM |
 | `alarm_corrupt.scn` | out-of-range alarm settings in EEPROM are repaired at boot; long plus toggles the alarm on (repaired last mode) and off |
-| `alarm.scn` | enable the alarm in the alarm display; it rings at the set time, mode snoozes, long mode stops it |
+| `alarm.scn` | enable the alarm in the alarm display; it rings at the set time, mode snoozes (comma blinks), long mode cancels the snooze |
+| `alarm_snooze.scn` | silent until the last second before the alarm; the display blinks while ringing; a snoozed alarm rings again after 8 min; a long press while ringing stops it for good |
+| `alarm_cancel.scn` | a long press of any button cancels a snooze and blinks the display once; no further ringing |
 | `stopwatch.scn` | stopwatch (Timer2) reads 60.0 s after 60.05 s; long mode resets it; pause freezes the split time (blinking) while counting goes on |
 | `countdown.scn` | countdown timer counts down, buzzes at zero, mode stops the buzzer |
 | `countdown_edges.scn` | minutes beyond 59 carry into the hour (accelerated scrolling); long mode pauses a running countdown and resets a paused one to the set time; a whole hour (1:00:00) stays 1:00:00 on reset (regression test for the `ChronoClass::roundup` fix) |
@@ -116,10 +118,12 @@ FAIL  dst_spring.scn (simulated 245 s in 24.0 s)
 | `brightness.scn` | long minus dims, the light sensor (A0) moves along the brightness LUT, the LUT survives a cold boot, the boost pin takes over above 99 |
 | `brightness_light.scn` | light sensor dimming in detail: a sweep from a bright room (0 V) to a dark room (5 V) never makes the display brighter, the filter changes brightness gradually, no sampling while a button is held, the dim end of the LUT reaches 0, no effect with auto-adjustment off |
 | `power_loss.scn` | without external power the tubes go dark and the time keeps running; it is correct when power returns |
+| `uptime.scn` | the tube runtime counter runs only while the display is active, not while blanked or in power save; the service display shows it in hours |
 | `deep_sleep.scn` | supercapacitor below the threshold: deep sleep on watchdog ticks keeps the time within seconds, DCF77 resync at once after power returns |
 | `eeprom_persist.scn` | a setting survives power loss plus cold boot (power save writes the settings) |
 | `nightly_eeprom.scn` | the 01:00 write-back saves settings changed outside the settings menu |
 | `long/calibration.scn` | a crystal 200 ppm fast is measured over 30+ min between two syncs and `timerPeriod` is corrected by about +12,800 |
+| `long/alarm_timeout.scn` | an alarm nobody stops ends after 30 min and does not ring again |
 | `long/stopwatch_cap.scn` | the stopwatch marks the hour (comma on tube 4) and stops at 1:59:59.9 (2 simulated hours) |
 
 By design: the calendar week is `week_of_year () + 1` (avr-libc), not ISO 8601; in some years it differs by one (2001, starting on a Monday, shows week 2 on January 1) and the user corrects it with the week adjustment (`calWeekAdjust`). `set_time_edges.scn` expects the firmware's value.
@@ -167,6 +171,8 @@ Check (the checkpoints; a mismatch fails the scenario):
 |---|---|
 | `expect display <pattern>` | the display matches now (read once stable, not during a digit change) |
 | `expect comma <tube> on\|off` | the comma of tube 0 (rightmost) .. 5 is lit or dark |
+| `expect comma <tube> blinking\|solid` | the comma blinks / stays lit over the next 3 s, which this command simulates |
+| `expect blinks <min> <max> <duration>` | the whole display goes dark that many times within the duration, which this command simulates (e.g. `1 1 2s` for a single blink) |
 | `expect buzzer on\|off` | the buzzer pin was active / inactive within the last second |
 | `expect brightness <min> <max>` | the anode on-time share (percent) over the next 200 ms, which this command simulates, is in the range (`-v` prints the value) |
 | `expect boost on\|off` | the brightness boost pin is high / low now |

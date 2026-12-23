@@ -1,0 +1,48 @@
+# Alarm: rings on time and not before, snooze with ringing again after 8 min,
+# stopped by a long press while ringing
+#
+# No DCF77: boot time Monday 2001-01-01 01:00:00, alarm 01:01 on weekdays.
+# While ringing the whole display blinks (0.5 s on, 0.5 s off). The comma of
+# tube 0 is lit while the alarm is enabled and blinks while it is snoozed.
+
+run 1s
+setting cathodePoisonPrevent 0   # the slot machine effect lights all commas
+setting blankScreenMode2 0
+setting alarmHour 1
+setting alarmMinute 1
+setting alarmMode 5
+reboot
+run 3s
+expect comma 0 solid             # alarm enabled
+
+run until display 01:00:59 max 1min
+run 500ms
+expect buzzer off                # silent until the last second before the alarm
+expect blinks 0 0 300ms
+run until display 01:01:00 max 1s
+run 1s
+expect buzzer on
+expect blinks 3 5 4s             # ringing: the display blinks
+
+press mode                       # snooze
+expect comma 0 blinking
+expect buzzer off
+expect blinks 0 0 2s
+run until display 01:09:00 max 8min
+expect buzzer off                # snoozed at 01:01:05: silent for 8 min
+expect comma 0 blinking
+run until display ?1:09:1? max 20s
+run 1s
+expect buzzer on                 # rings again
+expect blinks 3 5 4s
+
+hold mode                        # long press stops the alarm
+run 1500ms
+release mode
+run 1s
+expect buzzer off
+expect blinks 0 0 2s
+expect comma 0 solid             # not snoozed, still enabled
+run until display 01:18:00 max 10min
+expect buzzer off                # does not ring again
+expect display 01:18:0?
