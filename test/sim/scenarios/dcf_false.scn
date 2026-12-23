@@ -1,0 +1,49 @@
+# DCF77 false positives: frames with a wrong time but valid parity
+#
+# The time is only accepted if it is close to the clock's own time or if two
+# consecutive frames agree on the deviation. The comma of tube 1 blinks as long
+# as the clock is still looking for a valid time.
+#
+# Saturday 2026-12-19 (default blanking profile 1 is off on weekends).
+
+run 1s
+setting cathodePoisonPrevent 0
+reboot
+dcf 2026-12-19 10:00:00 UTC
+run until display 11:0?:?? max 4min
+expect comma 1 off               # synced
+
+# running clock, one wrong frame (1 h ahead)
+run until display 11:05:30 max 4min
+press plus                       # date display
+press plus 800ms                 # long plus: start a sync
+press mode                       # time display
+dcfwrong 1 1h                    # frame 11:06-11:07 announces 12:07
+run until display 11:06:59 max 2min
+run 3s
+expect display 11:07:0?          # rejected
+expect comma 1 blinking          # still syncing
+run until display 11:08:05 max 70s
+expect comma 1 off               # the next, correct frame is accepted
+
+# two wrong frames that do not agree with each other
+run until display 11:08:30 max 1min
+press plus
+press plus 800ms
+press mode
+dcfwrong 1 24h                   # wrong date
+run until display 11:10:05 max 2min
+expect comma 1 blinking
+run until display 11:10:30 max 1min
+expect display 11:10:3?
+run until display 11:11:30 max 70s
+expect comma 1 off               # correct again
+
+# cold start: a wrong frame after a correct one must not set the time
+reboot
+dcf 2026-12-19 10:00:00 UTC
+run 70s                          # frame 10:01-10:02 correct, 10:02-10:03 wrong
+dcfwrong 1 1h
+run 113s                         # 10:03:03: one frame of each kind received
+expect display 01:0?:??          # still the boot time
+run until display 11:0?:?? max 3min

@@ -5,8 +5,8 @@ Two layers, both run from the command line on the Mac:
 | Suite | What runs | Repo root | In `test/` | Time |
 |---|---|---|---|---|
 | Unit | `ClockLogic.cpp` compiled for the host with `g++`, ASan and UBSan | `make test-unit` | `make -C test unit` | ~2 s |
-| System (simulation) | the firmware ELF, unmodified, on a simulated ATmega328P (simavr) with simulated buttons, DCF77 receiver, tubes, power and EEPROM: scenarios in `sim/scenarios/` | `make test-sim` | `make -C test system` | ~80 s |
-| System, long | same, slow scenarios in `sim/scenarios/long/`: crystal drift calibration (~37 simulated minutes), the 30 min alarm timeout and the stopwatch limit of 1:59:59.9 (2 simulated hours) | `make test-sim-long` | `make -C test system-long` | ~13 min |
+| System (simulation) | the firmware ELF, unmodified, on a simulated ATmega328P (simavr) with simulated buttons, DCF77 receiver, tubes, power and EEPROM: scenarios in `sim/scenarios/` | `make test-sim` | `make -C test system` | ~4 min |
+| System, long | same, slow scenarios in `sim/scenarios/long/`: crystal drift calibration, accuracy over 6 simulated hours, the 30 min alarm timeout and the stopwatch limit of 1:59:59.9 | `make test-sim-long` | `make -C test system-long` | ~45 min |
 
 `make test` in the repository root runs unit and system (not long). The root simulation targets build the firmware first; the `make -C test` ones test whatever ELF is in `build-pro-16MHzatmega328/`, so run `make` first after changing firmware code. Options such as `SCENARIOS`, `VERBOSE` and `FILTER` (below) work with both.
 
@@ -97,12 +97,14 @@ FAIL  dst_spring.scn (simulated 245 s in 24.0 s)
 | `boot.scn` | blank EEPROM boots with defaults; the clock counts exactly one second per simulated second |
 | `dcf_sync.scn` | DCF77 sets the time on the second complete frame; the comma of tube 1 follows the pulses while syncing and goes off after; the display matches DCF77 to the second |
 | `dcf_reject.scn` | frames with bad parity leave the time unchanged; a valid signal afterwards syncs |
+| `dcf_false.scn` | false positives (wrong time, valid parity): a single wrong frame, two wrong frames that disagree, and a wrong frame during a cold start never set the time |
 | `dst_spring.scn` | 2026-03-29: 02:00 CET becomes 03:00 CEST |
 | `dst_autumn.scn` | 2026-10-25: 03:00 CEST becomes 02:00 CET, no flip-back (the `dstAdjusted` guard) |
 | `menu_date.scn` | plus/minus cycle time, date, week, alarm display; 60 s menu timeout |
 | `set_time.scn` | manual time and date setting: hour/minute wrap, seconds reset, day wrap, day clamped to the month length, calendar week adjustment; DST re-evaluated by the date setting (no jump at the next hour change); a DCF77 resync at the next full hour after a manual change |
 | `set_time_edges.scn` | limits and wraps of the manual setting: hour minus 00 -> 23, seconds >= 30 round up, day minus wraps to the month length, month minus January -> December, year held at 2001 and 2130 (accelerated scrolling), day clamped to 29 in a leap year, calendar week held at 1 and 53 |
 | `settings_menu.scn` | settings editor via the service display: all 16 settings in order, wrap at both limits, negative values (comma), drift correction, auto brightness and boost toggles; a changed time zone applies at once; values reach the EEPROM |
+| `blinking.scn` | the digits being set blink and light up at once on a button press; the display blinks once when a long press leaves a setting, starts/stops/resets the countdown or resets the stopwatch, not when it opens a setting or changes the brightness |
 | `alarm_set.scn` | alarm time and day mode set in the menu (all modes, both directions); on a Saturday a weekdays alarm stays silent and a weekends alarm rings; long plus stops it; values reach the EEPROM |
 | `alarm_corrupt.scn` | out-of-range alarm settings in EEPROM are repaired at boot; long plus toggles the alarm on (repaired last mode) and off |
 | `alarm.scn` | enable the alarm in the alarm display; it rings at the set time, mode snoozes (comma blinks), long mode cancels the snooze |
@@ -112,8 +114,12 @@ FAIL  dst_spring.scn (simulated 245 s in 24.0 s)
 | `countdown.scn` | countdown timer counts down, buzzes at zero, mode stops the buzzer |
 | `countdown_edges.scn` | minutes beyond 59 carry into the hour (accelerated scrolling); long mode pauses a running countdown and resets a paused one to the set time; a whole hour (1:00:00) stays 1:00:00 on reset (regression test for the `ChronoClass::roundup` fix) |
 | `service_menu.scn` | service display: the 5 values (Timer1 period, tube uptime, last sync date and time, firmware version) with their scrolling, plus/minus wrap |
+| `service_calibration.scn` | the calibration value (µs per second and 1/64 µs) for a fast and a slow crystal, and after a change through setting 1.4 |
+| `service_sync.scn` | last sync date and time: zeros before the first sync, then the local (summer) time of the first and the second sync; a rejected frame does not change it |
 | `blanking.scn` | weekday profile 08-17 darkens the tubes at 08:00 and lights them at 17:00 |
+| `blanking_modes.scn` | profile 1 schedules off, every day, weekdays and weekends on a Monday and a Saturday |
 | `blanking_wake.scn` | profile 2: a button wakes the blanked display, the service display re-arms the blanking, the window end lights the tubes; permanent blanking (mode 4) |
+| `slot_machine.scn` | "slot machine" effect every minute (mode 2) or every 10 minutes (mode 3): each tube shows all ten digits, then the time again; only in the time display |
 | `cpp_hour.scn` | cathode poisoning prevention at a preset hour (mode 1): every 10 s all digits cycle with commas lit at maximum brightness, overriding blanking |
 | `brightness.scn` | long minus dims, the light sensor (A0) moves along the brightness LUT, the LUT survives a cold boot, the boost pin takes over above 99 |
 | `brightness_light.scn` | light sensor dimming in detail: a sweep from a bright room (0 V) to a dark room (5 V) never makes the display brighter, the filter changes brightness gradually, no sampling while a button is held, the dim end of the LUT reaches 0, no effect with auto-adjustment off |
@@ -123,6 +129,8 @@ FAIL  dst_spring.scn (simulated 245 s in 24.0 s)
 | `eeprom_persist.scn` | a setting survives power loss plus cold boot (power save writes the settings) |
 | `nightly_eeprom.scn` | the 01:00 write-back saves settings changed outside the settings menu |
 | `long/calibration.scn` | a crystal 200 ppm fast is measured over 30+ min between two syncs and `timerPeriod` is corrected by about +12,800 |
+| `long/drift_settled.scn` | after the calibration the clock stays in step for an hour and the next sync keeps `timerPeriod` within ±100 (1.6 ppm) of the ideal value |
+| `long/accuracy.scn` | a calibrated clock runs 6 h without a sync and stays within 90 ms of DCF77 |
 | `long/alarm_timeout.scn` | an alarm nobody stops ends after 30 min and does not ring again |
 | `long/stopwatch_cap.scn` | the stopwatch marks the hour (comma on tube 4) and stops at 1:59:59.9 (2 simulated hours) |
 
@@ -157,9 +165,10 @@ Drive the simulation:
 | `press <mode\|plus\|minus> [<duration>]` | press (default 150 ms) and release, then 150 ms for the debounce filter |
 | `hold <button>` / `release <button>` | press or release without simulating |
 | `dcf <YYYY-MM-DD> <HH:MM[:SS]> [UTC] [badparity] [drift <ppm>]` | start the DCF77 signal at that UTC time; `badparity` corrupts the minute parity; `drift` makes the DCF77 time base slower by `ppm` (same as a fast crystal) |
+| `dcfwrong <frames> <offset>` | the next frames, from the next full minute on, announce a time that is ahead by the offset (full minutes, e.g. `1h`) with valid parity |
 | `nodcf` | stop the signal (pin stays high) |
 | `adc <A0..A7> <mV>` | set an analog input |
-| `power off` / `power on` | external power loss and return |
+| `power off` / `power on` | external power loss and return; a running DCF77 signal goes on in the background and is received again when power returns |
 | `setting <name> <value>` | patch a `Settings_t` field in the simulated EEPROM; takes effect at the next `reboot` (names: `settingsLayout` in `sim/board.c`) |
 | `reboot` | power-on reset, EEPROM kept |
 | `eeprom save\|load <file>` | dump or load the 1 KB EEPROM |
@@ -173,6 +182,8 @@ Check (the checkpoints; a mismatch fails the scenario):
 | `expect comma <tube> on\|off` | the comma of tube 0 (rightmost) .. 5 is lit or dark |
 | `expect comma <tube> blinking\|solid` | the comma blinks / stays lit over the next 3 s, which this command simulates |
 | `expect blinks <min> <max> <duration>` | the whole display goes dark that many times within the duration, which this command simulates (e.g. `1 1 2s` for a single blink) |
+| `expect alldigits <duration>` | every tube shows all ten digits within the duration, which this command simulates |
+| `expect accuracy <min> <max>` | the displayed time is ahead of the transmitted DCF77 time by that many ms (negative: late); needs the time display and a running signal, takes about 5 s |
 | `expect buzzer on\|off` | the buzzer pin was active / inactive within the last second |
 | `expect brightness <min> <max>` | the anode on-time share (percent) over the next 200 ms, which this command simulates, is in the range (`-v` prints the value) |
 | `expect boost on\|off` | the brightness boost pin is high / low now |

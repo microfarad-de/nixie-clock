@@ -1,0 +1,36 @@
+# Drift calibration settles: after the first correction the next DCF77 sync
+# finds no further drift
+#
+# The crystal is 200 ppm fast (see calibration.scn): the right timerPeriod is
+# 64,000,000 * 1.0002 = 64,012,800. The offset is measured in ms, so a sync
+# after 32 min is only accurate to about 1 ppm (64).
+
+run 1s
+setting cathodePoisonPrevent 0
+setting blankScreenMode 0
+reboot
+dcf 2026-12-14 17:00:00 UTC drift 200
+run until display 18:0?:?? max 4min   # first sync: cold start, no calibration
+expect accuracy -40 0
+run 32min
+expect accuracy 300 450               # the crystal gains 0.4 s
+
+press plus                            # date display
+press plus 800ms                      # long plus: start a DCF77 sync now
+press mode                            # time display
+run 3min                              # second sync: calibrates
+expect accuracy -40 0
+power off                             # powerSave() writes the settings to EEPROM
+run 2s
+expect setting timerPeriod 64012700 64012900
+power on
+
+run 60min
+expect accuracy -40 10                # no longer drifts
+press plus
+press plus 800ms
+press mode
+run 3min                              # third sync
+power off
+run 2s
+expect setting timerPeriod 64012700 64012900

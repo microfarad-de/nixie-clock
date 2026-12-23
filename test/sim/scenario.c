@@ -150,6 +150,31 @@ static int countCommaChanges (int tube, long long ms, int *on) {
 }
 
 
+/*
+ * Displayed time minus transmitted DCF77 time in ms (negative: the clock is late), for the
+ * time display. Taken when the seconds digit changes; the smallest delay of 5 changes, as
+ * the multiplexing shows a change up to 18 ms late. -1 if the CPU stopped, else 0.
+ */
+static int measureClock (double *offsetMs) {
+  char disp[7], last;
+  for (int n = 0; n < 5; n++) {
+    board_display (disp);
+    last = disp[5];
+    for (int i = 0; i < 2000 && disp[5] == last; i++) {
+      if (runMs (1)) return -1;
+      board_display (disp);
+    }
+    double dcfMs = dcf_local_ms (board_avr ());
+    if (readDisplay (disp)) return -1;
+    long shown = ((disp[0] - '0') * 10 + disp[1] - '0') * 3600L + ((disp[2] - '0') * 10 + disp[3] - '0') * 60L +
+                 (disp[4] - '0') * 10 + disp[5] - '0';
+    double offset = shown * 1000.0 - dcfMs;
+    if (n == 0 || offset > *offsetMs) *offsetMs = offset;
+  }
+  return 0;
+}
+
+
 /* Button name -> Button_e; -1 if unknown */
 static int parseButton (const char *s) {
   if (!strcmp (s, "mode"))  return BTN_MODE;
@@ -238,6 +263,24 @@ static int execute (const Ctx *c, int argc, char **argv) {
       snprintf (a, sizeof a, "%d", blinks);
       return fail (c, "display went dark %s time(s) in %s", a, argv[4]);
     }
+    if (argc == 3 && !strcmp (argv[1], "alldigits")) {
+      long long ms = parseDuration (argv[2]);
+      if (ms < 0) return fail (c, "bad duration '%s'%s", argv[2], "");
+      board_digits_reset ();
+      if (runMs (ms)) return -1;
+      if (board_digits_complete () == 6) return 0;
+      snprintf (a, sizeof a, "%d", board_digits_complete ());
+      return fail (c, "only %s of 6 tubes showed all digits within %s", a, argv[2]);
+    }
+    if (argc == 4 && !strcmp (argv[1], "accuracy")) {
+      double ms;
+      if (!dcf_active ()) return fail (c, "expect accuracy needs a running DCF77 signal%s%s", "", "");
+      if (measureClock (&ms)) return -1;
+      if (verbose) printf ("    clock - DCF77 = %.0f ms\n", ms);
+      if (ms >= atof (argv[2]) && ms <= atof (argv[3])) return 0;
+      snprintf (a, sizeof a, "%.0f", ms);
+      return fail (c, "the clock is %s ms ahead of DCF77, outside the expected range%s", a, "");
+    }
     if (argc == 3 && !strcmp (argv[1], "buzzer")) {
       int want = !strcmp (argv[2], "on");
       if (board_buzzer_active (1000) == want) return 0;
@@ -276,7 +319,7 @@ static int execute (const Ctx *c, int argc, char **argv) {
       snprintf (a, sizeof a, "%ld", (long)value);
       return fail (c, "setting %s in EEPROM is %s, outside the expected range", argv[2], a);
     }
-    return fail (c, "usage: expect display <pattern> | comma <tube> on|off|blinking|solid | blinks <min> <max> <duration> | buzzer on|off | brightness <min%%> <max%%> | boost on|off | pin <pin> input|input-pullup|output | setting <name> <min> [<max>]%s%s", "", "");
+    return fail (c, "usage: expect display <pattern> | comma <tube> on|off|blinking|solid | blinks <min> <max> <duration> | alldigits <duration> | accuracy <min ms> <max ms> | buzzer on|off | brightness <min%%> <max%%> | boost on|off | pin <pin> input|input-pullup|output | setting <name> <min> [<max>]%s%s", "", "");
   }
 
   // press <button> [duration] | hold <button> | release <button>
@@ -311,6 +354,15 @@ static int execute (const Ctx *c, int argc, char **argv) {
       else return fail (c, "unknown dcf option '%s'%s", argv[i], "");
     }
     dcf_start (board_avr (), utc, drift, badParity);
+    return 0;
+  }
+
+  // dcfwrong <frames> <offset>: the next frames announce a wrong time with valid parity
+  if (!strcmp (cmd, "dcfwrong")) {
+    long long ms = argc == 3 ? parseDuration (argv[2]) : -1;
+    if (ms < 0 || ms % 60000) return fail (c, "usage: dcfwrong <frames> <offset in full minutes>%s%s", "", "");
+    if (!dcf_active ()) return fail (c, "dcfwrong needs a running DCF77 signal%s%s", "", "");
+    dcf_wrong (atoi (argv[1]), (long)(ms / 1000));
     return 0;
   }
 

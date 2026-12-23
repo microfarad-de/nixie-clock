@@ -1,0 +1,51 @@
+# "Slot machine" effect against cathode poisoning (modes 2 and 3)
+#
+# At the change of a minute every tube cycles through all digits with its comma
+# lit, then shows the time again: tube 0 stops after ~1 s, tube 5 after ~3.5 s.
+# Mode 2: every minute, mode 3 (default): every 10 minutes, only in the time
+# display. Mode 1 is covered by cpp_hour.scn.
+
+# mode 2: every minute
+run 1s
+setting cathodePoisonPrevent 2
+reboot
+run until display 01:00:58 max 70s
+expect comma 5 off
+run 1500ms
+expect alldigits 5s              # 01:01:00
+expect display 01:01:0?          # shows the time again
+expect comma 5 off
+run until display 01:01:59 max 1min
+run 2500ms                       # 01:02:01.5
+expect comma 5 on                # tube 5 is still cycling
+expect comma 0 off               # tube 0 has stopped
+run 3s
+expect display 01:02:0?
+expect comma 5 off
+
+press plus                       # not in the date display
+run until display 01:01:01 max 1s
+run 57s                          # 01:03:01.8, before the 60 s menu timeout
+expect display 01:01:01
+expect comma 5 off
+
+# mode 3: every 10 minutes
+setting cathodePoisonPrevent 3
+reboot
+run until display 01:00:59 max 70s
+run 2500ms                       # 01:01:01.5: nothing
+expect comma 5 off
+expect display 01:01:0?
+run until display 01:09:59 max 10min
+run 500ms
+expect alldigits 5s              # 01:10:00
+expect display 01:10:0?
+expect comma 5 off
+
+# off
+setting cathodePoisonPrevent 0
+reboot
+run until display 01:00:59 max 70s
+run 2500ms
+expect comma 5 off
+expect display 01:01:0?

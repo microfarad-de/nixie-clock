@@ -1,0 +1,127 @@
+# Blinking: the digits being set, and the single blink of the whole display
+# that confirms a long press
+#
+# The selected digits blink (0.5 s on, 0.5 s off), the others stay lit. Any
+# button press restarts the blinking with the digits lit. The display blinks
+# once when a long press leaves a setting, starts or resets the countdown or
+# resets the stopwatch; not when it opens a setting or changes the brightness.
+#
+# No DCF77: boot time Monday 2001-01-01 01:00:00.
+
+run 1s
+setting cathodePoisonPrevent 0
+setting blankScreenMode2 0
+reboot
+run 2s
+expect display 01:00:0?
+
+hold plus                        # brightness: no blink
+expect blinks 0 0 2s
+release plus
+run 200ms
+
+# time setting
+hold mode                        # opens the hour setting: no blink
+expect blinks 0 0 2s
+release mode
+run 200ms
+run until display --:00:?? max 1s    # hours blink, minutes stay lit
+run until display 01:00:?? max 1s
+run until display --:00:?? max 1s
+hold plus                        # pressed while dark: lit at once
+run 80ms
+expect display 02:00:??
+release plus
+run 200ms
+expect display 02:00:??
+run until display --:00:?? max 1s    # blinking goes on
+press mode                       # minutes
+run until display 02:--:?? max 1s
+hold plus
+run 80ms
+expect display 02:01:??
+release plus
+run 200ms
+press mode                       # seconds
+run until display 02:01:-- max 1s
+press mode                       # day
+run until display --:01:01 max 1s
+run until display 01:01:01 max 1s
+press mode                       # month
+run until display 01:--:01 max 1s
+press mode                       # year
+run until display 01:01:-- max 1s
+hold mode                        # leaves the setting: blinks once
+expect blinks 1 1 2s
+release mode
+run 200ms
+expect display 01:01:01          # date display
+expect blinks 0 0 2s
+press mode
+
+# alarm setting
+press minus                      # alarm display
+expect display 06:45:-0
+hold mode
+expect blinks 0 0 2s
+release mode
+run 200ms
+run until display --:45:-0 max 1s
+press mode
+run until display 06:--:-0 max 1s
+press mode
+run until display 06:45:-- max 1s
+hold mode
+expect blinks 1 1 2s
+release mode
+run 200ms
+expect display 06:45:-0
+press mode                       # time display
+
+# stopwatch reset
+press mode                       # stopwatch
+press plus                       # start
+run 2s
+press plus                       # stop
+hold mode                        # reset
+expect blinks 1 1 2s
+release mode
+run 200ms
+expect display 00:00:00
+press mode                       # time display
+
+# countdown start, stop and reset
+press mode                       # stopwatch
+press mode                       # countdown timer
+expect display 00:05:00
+hold mode                        # start
+expect blinks 1 1 2s
+release mode
+run 200ms
+expect display 00:04:5?
+hold mode                        # stop
+expect blinks 1 1 2s
+release mode
+run 200ms
+hold mode                        # reset
+expect blinks 1 1 2s
+release mode
+run 200ms
+expect display 00:05:00
+press mode                       # time display
+
+# settings editor
+press mode                       # countdown timer (used last: comes first)
+press mode                       # stopwatch
+press mode                       # service display
+hold mode                        # opens the settings: no blink
+expect blinks 0 0 2s
+release mode
+run 200ms
+run until display 11:--:-- max 1s    # only the value blinks
+run until display 11:--:01 max 1s
+hold mode
+expect blinks 1 1 2s
+release mode
+run 200ms
+expect display 02:0?:??

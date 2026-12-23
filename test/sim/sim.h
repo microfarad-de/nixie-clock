@@ -43,6 +43,8 @@ void     board_power (int on);                      // external power present (A
 int      board_display (char out[7]);               // 6 tubes, most significant first; '-' = dark;
                                                     // returns 0 while a digit change is being scanned
 int      board_comma (int tube);                    // comma of tube (0 = rightmost) lit recently
+void     board_digits_reset (void);                 // start recording the digits shown by each tube
+int      board_digits_complete (void);              // tubes that have shown all ten digits since then
 int      board_buzzer_active (uint64_t withinMs);   // buzzer pin was high within the last withinMs
 int      board_brightness (uint64_t windowMs, double *percent);  // anode on-time share over the next
                                                     // windowMs (simulates it); 0 ok, -1 CPU stopped
@@ -61,5 +63,7 @@ int      board_anode_overlaps (void);               // times two tube anodes wer
 void dcf_start (avr_t *avr, time_t utc, double driftPpm, int badParity);  // transmit from UTC utc on
 void dcf_stop (avr_t *avr);                         // stop, pin idle HIGH
 int  dcf_active (void);                             // signal being transmitted
+void dcf_wrong (int frames, long offsetSec);        // next frames announce a wrong time, valid parity
+double dcf_local_ms (avr_t *avr);                   // transmitted time now, ms since local midnight
 
 #endif // __SIM_H

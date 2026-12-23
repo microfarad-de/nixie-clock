@@ -1,0 +1,26 @@
+# Long-term accuracy: a calibrated clock runs 6 hours without any DCF77 sync
+# and stays in step with the transmitted time
+#
+# The crystal is 150 ppm slow: uncalibrated it would lose 3.2 s in 6 h. The
+# calibration (32 min between two syncs, offset measured in ms) is accurate to
+# about 1 ppm = 22 ms in 6 h.
+
+run 1s
+setting cathodePoisonPrevent 0
+setting blankScreenMode 0
+setting blankScreenMode2 0
+reboot
+dcf 2026-12-14 09:00:00 UTC drift -150
+run until display 10:0?:?? max 4min   # first sync: cold start, no calibration
+run 32min
+expect accuracy -400 -250             # the crystal loses 0.3 s
+
+press plus                            # date display
+press plus 800ms                      # long plus: start a DCF77 sync now
+press mode                            # time display
+run 3min                              # second sync: calibrates
+expect comma 1 off                    # synced, reception paused
+expect accuracy -40 0
+
+run 6h
+expect accuracy -90 50

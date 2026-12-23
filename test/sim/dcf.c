@@ -35,6 +35,9 @@ static struct {
   uint64_t baseCycle;      // avr->cycle at which baseUtc starts
   double   cyclesPerSec;   // > SIM_FREQUENCY: the DCF time base runs slower than the simulated crystal
   int      badParity;      // corrupt the minute parity bit (frames must be rejected)
+  time_t   wrongFrom;      // minutes in [wrongFrom, wrongTo) announce a time off by wrongOffset
+  time_t   wrongTo;
+  long     wrongOffset;    // seconds
   long     second;         // index of the current second since baseUtc
   int      pulseHigh;      // 1 while the pin is pulled LOW (pulse active)
 } dcf;
@@ -89,6 +92,7 @@ static int parity (const uint8_t bits[60], int first, int last) {
  */
 static void encodeFrame (time_t minuteUtc, uint8_t bits[60]) {
   time_t next = minuteUtc + 60;
+  if (minuteUtc >= dcf.wrongFrom && minuteUtc < dcf.wrongTo) next += dcf.wrongOffset;
   int cest = isCest (next);
   time_t local = next + (cest ? 2 : 1) * 3600;
   struct tm t;
@@ -173,6 +177,7 @@ void dcf_start (avr_t *avr, time_t utc, double driftPpm, int badParity) {
   dcf.baseCycle    = avr->cycle;
   dcf.cyclesPerSec = SIM_FREQUENCY * (1.0 + driftPpm * 1e-6);
   dcf.badParity    = badParity;
+  dcf.wrongFrom    = dcf.wrongTo = 0;
   dcf.second       = 0;
   dcf.pulseHigh    = 0;
   board_dcf_pin (1);
@@ -192,4 +197,25 @@ void dcf_stop (avr_t *avr) {
 /* Signal being transmitted */
 int dcf_active (void) {
   return dcf.active;
+}
+
+
+/*
+ * False positives: the next frames, starting at the next full minute, announce a time that
+ * is off by offsetSec (full minutes) with correct parity. The pulse timing stays right.
+ */
+void dcf_wrong (int frames, long offsetSec) {
+  time_t utc = dcf.baseUtc + dcf.second;
+  dcf.wrongFrom   = utc - utc % 60 + 60;
+  dcf.wrongTo     = dcf.wrongFrom + 60 * (time_t)frames;
+  dcf.wrongOffset = offsetSec;
+}
+
+
+/* Transmitted time at this moment, in ms since local (CET/CEST) midnight */
+double dcf_local_ms (avr_t *avr) {
+  double sec = (double)(avr->cycle - dcf.baseCycle) / dcf.cyclesPerSec;
+  time_t utc = dcf.baseUtc + (time_t)sec;
+  long local = (long)((utc + (isCest (utc) ? 2 : 1) * 3600) % 86400);
+  return (local + (sec - (double)(time_t)sec)) * 1000.0;
 }

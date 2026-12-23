@@ -1,0 +1,56 @@
+# Display blanking, profile 1: schedules every day (1), weekdays (2) and
+# weekends (3) on a Monday and on a Saturday, and off (0)
+#
+# Boot time is Monday 2001-01-01 01:00, blanked from 01 to 02; DCF77 then sets
+# Saturday 2026-12-19 11:0x, blanked from 11 to 12. Profile 2 is off.
+# blanking.scn covers the change of the hour.
+
+run 1s
+setting cathodePoisonPrevent 0
+setting blankScreenMode2 0
+setting blankScreenStartHr 1
+setting blankScreenFinishHr 2
+
+# Monday
+setting blankScreenMode 0
+reboot
+run 3s
+expect display 01:00:0?
+setting blankScreenMode 1
+reboot
+run 3s
+expect display ------
+setting blankScreenMode 2
+reboot
+run 3s
+expect display ------
+setting blankScreenMode 3
+reboot
+run 3s
+expect display 01:00:0?
+
+# Saturday
+setting blankScreenStartHr 11
+setting blankScreenFinishHr 12
+setting blankScreenMode 1
+reboot
+dcf 2026-12-19 10:00:00 UTC
+run 3s
+expect display 01:00:0?          # outside the hours
+run until display ------ max 4min
+run 5s
+expect display ------
+setting blankScreenMode 3
+reboot
+dcf 2026-12-19 10:00:00 UTC
+run 3s
+expect display 01:00:0?
+run until display ------ max 4min
+run 5s
+expect display ------
+setting blankScreenMode 2
+reboot
+dcf 2026-12-19 10:00:00 UTC
+run until display 11:0?:?? max 4min
+run 5s
+expect display 11:0?:??          # not on a weekend

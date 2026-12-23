@@ -1,0 +1,73 @@
+# Last DCF77 sync in the service display: date (value 3) and time (value 4)
+#
+# Zeros before the first sync, then the local time of the latest successful
+# sync; a rejected frame does not change it. Shortly after midnight CEST, so
+# that the local date (July 16) differs from the UTC date (July 15).
+
+run 1s
+setting cathodePoisonPrevent 0
+reboot
+run 1s
+dcf 2026-07-15 22:10:00 UTC      # Thursday 2026-07-16 00:10 CEST
+
+# not synced yet
+run 2s
+press mode                       # stopwatch
+press mode                       # countdown timer
+press mode                       # service display
+press plus                       # 2 runtime
+press plus                       # 3 date
+expect display 3-:00:00
+run until display 00:00:00 max 4s
+press plus                       # 4 time
+expect display 4-:00:00
+run until display 00:00:00 max 4s
+press mode                       # time display
+
+# first sync, at the start of 00:12
+run until display 00:12:?? max 3min
+run 5s
+press mode
+press mode
+press mode
+press plus
+press plus
+expect display 3-:16:07
+run until display 16:07:26 max 4s
+expect comma 4 on
+expect comma 2 on
+press plus
+expect display 4-:00:12
+run until display 00:12:00 max 4s
+press mode
+
+# second sync, started by hand: the next complete frame ends at 00:17
+run until display 00:15:30 max 5min
+press plus                       # date display
+press plus 800ms                 # long plus: start a sync
+press mode                       # time display
+run until display 00:17:05 max 2min
+expect comma 1 off
+press mode
+press mode
+press mode
+press minus                      # 5 firmware version
+press minus                      # 4 time
+expect display 4-:00:17
+run until display 00:17:00 max 4s
+press mode
+
+# a wrong frame is rejected and does not count as a sync
+run until display 00:18:30 max 2min
+press plus
+press plus 800ms
+press mode
+dcfwrong 1 1h
+run until display 00:20:05 max 2min
+press mode
+press mode
+press mode
+press minus
+press minus
+expect display 4-:00:17
+run until display 00:17:00 max 4s

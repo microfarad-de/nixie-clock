@@ -52,6 +52,7 @@ static int      tubeCommaOn[6], tubePrevCommaOn[6];      // comma at the last / 
 static uint64_t tubeLitCycle[6];  // cycle of the last anode rise
 static uint64_t commaLitCycle[6]; // cycle of the last anode rise with the comma lit
 static int      tubeEverLit[6];   // anode has risen at least once since power-up
+static uint16_t digitsSeen[6];    // digits shown since board_digits_reset (), one bit per digit
 static int      anodesHigh, anodeOverlaps;   // anodes high now; times two were high at once (a firmware bug)
 static uint64_t anodeRiseCycle[6];
 static uint64_t anodeHighCycles;  // total time any anode was high (brightness PWM)
@@ -60,7 +61,8 @@ static int      buzzerEverHigh;
 
 /* Inputs, re-applied after every reset (avr_reset clears the simulated peripherals) */
 static uint32_t adcMv[8];         // voltage of analog inputs A0..A7 in mV
-static int      dcfPinLevel = 1;  // DCF77 pin level while no signal is generated
+static int      dcfSignalLevel = 1;  // level of the DCF77 signal, idle HIGH
+static int      powerOn = 1;      // external power; without it the DCF77 pin is LOW
 
 
 /* Simulated time since power-up, continuing across resets */
@@ -109,6 +111,7 @@ static void portHook (struct avr_irq_t *irq, uint32_t value, void *param) {
       tubePrevCommaOn[i] = tubeCommaOn[i];
       tubeDigit[i]    = v <= 9 ? (char)('0' + v) : '-';  // BCD 10..15: K155ID1 lights no digit
       tubeCommaOn[i]  = (portB >> 5) & 1;
+      if (v <= 9) digitsSeen[i] |= 1 << v;
       tubeLitCycle[i] = c;
       if (tubeCommaOn[i]) commaLitCycle[i] = c;
       tubeEverLit[i]  = 1;
@@ -152,7 +155,7 @@ static void applyInputs (void) {
     // the digital level of the button pins follows their voltage (A1..A3 = PC1..PC3)
     avr_raise_irq (avr_io_getirq (avr, AVR_IOCTL_IOPORT_GETIRQ ('C'), buttonAdc[b]), adcMv[buttonAdc[b]] > 2500);
   }
-  avr_raise_irq (avr_io_getirq (avr, AVR_IOCTL_IOPORT_GETIRQ ('D'), 3), dcfPinLevel);
+  avr_raise_irq (avr_io_getirq (avr, AVR_IOCTL_IOPORT_GETIRQ ('D'), 3), dcfSignalLevel && powerOn);
 }
 
 
@@ -187,7 +190,7 @@ int board_init (const char *elfPath) {
   // idle inputs: buttons released, medium light, external power present, supercap charged
   const uint32_t idle[8] = { 2500, 5000, 5000, 5000, 0, 0, 5000, 1000 };
   memcpy (adcMv, idle, sizeof adcMv);
-  dcfPinLevel = 1;
+  dcfSignalLevel = powerOn = 1;
   applyInputs ();
 
   cycleOffset = lastCycle = 0;
@@ -247,19 +250,20 @@ void board_adc (int channel, uint32_t millivolts) {
 
 /* Set the DCF77 input pin (PD3); used by the DCF77 generator and for power on/off */
 void board_dcf_pin (int level) {
-  dcfPinLevel = level;
-  avr_raise_irq (avr_io_getirq (avr, AVR_IOCTL_IOPORT_GETIRQ ('D'), 3), level);
+  dcfSignalLevel = level;
+  avr_raise_irq (avr_io_getirq (avr, AVR_IOCTL_IOPORT_GETIRQ ('D'), 3), level && powerOn);
 }
 
 
 /*
  * External power present or lost. The firmware senses it on A6 (< 512 counts: power save
  * mode) and, while saving power, on the DCF77 pin: the receiver is powered from the
- * external supply, so its output is high only with power. Losing power ends the signal.
+ * external supply, so its output is high only with power. The transmitter keeps sending:
+ * a running signal is back, still in step, when power returns.
  */
 void board_power (int on) {
-  if (!on) dcf_stop (avr);
-  board_dcf_pin (on);
+  powerOn = on;
+  board_dcf_pin (dcfSignalLevel);
   board_adc (6, on ? 5000 : 0);
 }
 
@@ -283,6 +287,18 @@ int board_display (char out[7]) {
   }
   out[6] = 0;
   return stable;
+}
+
+
+/* Start recording the digits each tube shows, and the number of tubes that showed all ten */
+void board_digits_reset (void) {
+  memset (digitsSeen, 0, sizeof digitsSeen);
+}
+
+int board_digits_complete (void) {
+  int n = 0;
+  for (int i = 0; i < 6; i++) n += digitsSeen[i] == 0x3FF;
+  return n;
 }
 
 
