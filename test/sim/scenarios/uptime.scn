@@ -1,0 +1,57 @@
+# Tube runtime counter (nixieUptime, value 2 of the service display)
+#
+# Counts the seconds the display is active; the service display shows hours.
+# It must stand still while the display is blanked and in power save.
+# powerSave() writes the counter to EEPROM on entry.
+
+run 1s
+setting cathodePoisonPrevent 0
+setting blankScreenMode 0
+setting blankScreenMode2 0
+setting nixieUptime 1000
+reboot
+run 60s                          # display active
+power off
+run 1s
+expect setting nixieUptime 1058 1062
+
+run 5min                         # power save: must not count
+power on
+run 10s                          # active again
+expect display 01:06:1?
+power off
+run 1s
+expect setting nixieUptime 1067 1073
+
+setting blankScreenMode 4        # permanently blanked: must not count
+setting nixieUptime 1000
+reboot
+power on
+run 60s
+expect display ------
+power off
+run 1s
+expect setting nixieUptime 1000 1002
+
+power on                         # still blanked after the power save
+run 10s
+expect display ------
+power off
+run 1s
+expect setting nixieUptime 1000 1003
+
+setting blankScreenMode 0        # the service display shows full hours
+setting nixieUptime 3570
+reboot
+power on
+run 3s
+press mode                       # stopwatch
+press mode                       # countdown timer
+press mode                       # service display
+press plus                       # value 2: runtime
+expect display 2-:00:00
+run until display 00:00:00 max 3s
+run 30s                          # passes 3600 s
+press minus
+press plus                       # shown again: 1 hour
+run until display 00:00:01 max 3s

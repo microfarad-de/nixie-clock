@@ -41,12 +41,12 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
- * Version: 5.3.1
- * Date:    December 13, 2026
+ * Version: 5.3.2
+ * Date:    December 23, 2026
  */
 #define VERSION_MAJOR 5  // Major version
 #define VERSION_MINOR 3  // Minor version
-#define VERSION_MAINT 1  // Maintenance version
+#define VERSION_MAINT 2  // Maintenance version
 
 
 
@@ -1171,13 +1171,14 @@ void powerSave (void) {
   const int16_t voltageThreshold = 800;  // 800 ~= 3.5V
   int16_t voltage = 0;
   uint8_t i;
+  bool nixieWasEnabled = Nixie.enabled;
 
   // write-back system settings to EEPROM
   eepromWriteSettings ();
 
   analogReference (INTERNAL);       // set ADC reference to internal 1.1V source (required for measuring power supply voltage)
   for (i = 0; i < 100 && voltage < voltageThreshold; i++) voltage = analogRead (VOLTAGE_APIN); // stabilize voltage reading
-  Nixie.blank ();                   // turns-off all digital outputs
+  Nixie.enable (false);             // turns-off all digital outputs and stops the tube uptime counter
   Brightness.boostDeactivate ();    // make sure that BRIGHTNESS_PIN is LOW
   wdt_disable ();                   // disable watchdog timer
   power_all_disable ();             // turn off peripherals
@@ -1242,6 +1243,7 @@ void powerSave (void) {
   power_all_enable();       // turn on peripherals
   ADCSRA |= _BV(ADEN);      // Enable ADC, see ATmega328P datasheet Section 28.9.2
   wdt_enable (WDT_TIMEOUT); // enable watchdog timer
+  Nixie.enable (nixieWasEnabled);  // restore the display state
 
 #ifdef SERIAL_DEBUG
   delay (500);

@@ -6,7 +6,7 @@
 #   2  tube uptime in hours (2-000000)
 #   3  date of the last DCF77 sync (3-DD.MM.YY)
 #   4  time of the last DCF77 sync (4-HH.MM.SS)
-#   5  firmware version (5-05.03.01 for 5.3.1; update with VERSION_* in nixie-clock.ino)
+#   5  firmware version (5-05.03.02 for 5.3.2; update with VERSION_* in nixie-clock.ino)
 #
 # Monday 2026-12-14, DCF77 sync at 18:0x:00 CET.
 
@@ -36,7 +36,7 @@ expect display 4-:18:0?          # 4 last sync time
 run until display 18:0?:00 max 3s
 press plus
 expect display 5-:05:03          # 5 firmware version
-run until display 05:03:01 max 3s
+run until display 05:03:02 max 3s
 run until display 5-:05:03 max 7s    # starts over after 6 s
 
 press plus                       # wraps to value 1

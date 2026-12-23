@@ -392,7 +392,7 @@ int board_eeprom_load (const char *path) {
  * this table: board_setting() refuses to write when the reset code is not at its offset.
  */
 static const struct { const char *name; int offset; int size; } settingsLayout[] = {
-  { "timerPeriod",           0, 4 },
+  { "timerPeriod",           0, 4 }, { "nixieUptime",           4, 4 },
   { "timeZone",             10, 1 }, { "dstEnabled",           11, 1 },
   { "dcfSyncEnabled",       12, 1 }, { "dcfSignalIndicator",   13, 1 },
   { "blankScreenMode",      15, 1 }, { "blankScreenStartHr",   16, 1 }, { "blankScreenFinishHr",  17, 1 },
@@ -478,6 +478,11 @@ void board_reboot (void) {
   resets++;
   avr_reset (avr);
   lastCycle = avr->cycle;
+  // all pins are inputs after a reset: tubes dark
+  portB = portD = 0;
+  anodesHigh = 0;
+  memset (tubeEverLit, 0, sizeof tubeEverLit);
+  memset (commaLitCycle, 0, sizeof commaLitCycle);
   if (d.ee) eepromAccess (buf, 1);
   applyInputs ();
 }
