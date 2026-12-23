@@ -147,18 +147,6 @@ inline bool dstAutoAdjustEU (bool &dstActive, const Settings_t &Settings, const 
 }
 
 
-// ---- original DST block of loop(), called when hour != lastHour ----
-inline void loopDstOnHourChange (bool &dstAdjusted, bool &dstActive, const Settings_t &Settings,
-                                 const LocalTm_t *localTm, int8_t hour) {
-  if (!dstAdjusted) {
-    dstAdjusted = dstAutoAdjustEU (dstActive, Settings, localTm);
-  }
-  else if (hour == 0) {
-    dstAdjusted = false;
-  }
-}
-
-
 // ---- original blanking condition of loop() ----
 inline bool blankingCondition (const Settings_t &Settings, bool cppEffectEnabled, int8_t hour, int8_t wday) {
   return

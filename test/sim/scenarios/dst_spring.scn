@@ -15,8 +15,8 @@ run until display 01:5?:?? max 4min
 nodcf
 
 run until display 01:59:59 max 4min
-run 2500ms                       # 02:00:00 (CET) is shown for one second
-expect display 03:00:0?          # 01:00 UTC = 03:00 CEST
+run 1300ms
+expect display 03:00:00          # 01:00 UTC = 03:00 CEST, 02:00:00 is never shown
 
 run 5s
 expect display 03:00:0?

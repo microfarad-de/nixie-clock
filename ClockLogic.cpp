@@ -106,35 +106,21 @@ bool dstActiveEU (uint16_t year, uint8_t month, uint8_t mday, uint8_t hour, int8
 
 
 /***********************************
- * Re-evaluate the EU DST status
+ * Check if DST is active in EU at a UTC time
  ***********************************/
-bool dstUpdateEU (bool *dstActive, bool autoEnabled,
-                  uint16_t year, uint8_t month, uint8_t mday, uint8_t hour, int8_t timeZone) {
-  bool lastDstActive = *dstActive;
-
-  if (!autoEnabled) return false;
-  if (timeZone < 0 || timeZone > 2) return false;  // only CET-adjacent zones follow the EU rule
-
-  *dstActive = dstActiveEU (year, month, mday, hour, timeZone);
-
-  return lastDstActive != *dstActive;
+bool dstActiveUtcEU (uint16_t year, uint8_t month, uint8_t mday, uint8_t hour) {
+  // dstActiveEU() for time zone 0; in October it expects the hour in daylight time (UTC + 1)
+  return dstActiveEU (year, month, mday, month == 9 ? hour + 1 : hour, 0);
 }
 /*********/
 
 
 
 /***********************************
- * DST handling at the change of a local hour
+ * Check if DST follows the EU rule automatically
  ***********************************/
-bool dstOnHourChange (bool *dstActive, bool *dstAdjusted, bool autoEnabled,
-                      uint16_t year, uint8_t month, uint8_t mday, uint8_t hour, int8_t timeZone) {
-  if (!*dstAdjusted) {
-    *dstAdjusted = dstUpdateEU (dstActive, autoEnabled, year, month, mday, hour, timeZone);
-    return *dstAdjusted;
-  }
-  // re-enable DST evaluation after midnight
-  if (hour == 0) *dstAdjusted = false;
-  return false;
+bool dstAutoEU (int8_t dstEnabled, int8_t timeZone) {
+  return dstEnabled == 2 && timeZone >= 0 && timeZone <= 2;
 }
 /*********/
 

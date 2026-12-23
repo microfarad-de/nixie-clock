@@ -59,26 +59,16 @@ uint8_t lastSundayOfMonth (uint16_t year, uint8_t month);
 bool dstActiveEU (uint16_t year, uint8_t month, uint8_t mday, uint8_t hour, int8_t timeZone);
 
 /*
- * Re-evaluate the EU DST status
- * dstActive:   current DST status, updated in place
- * autoEnabled: automatic DST is enabled (Settings.dstEnabled == 2)
- * Leaves dstActive unchanged if auto DST is disabled or timeZone is outside 0..2.
- * Returns true if the DST status has changed.
+ * Same rule for a UTC date and hour, which is never ambiguous
  */
-bool dstUpdateEU (bool *dstActive, bool autoEnabled,
-                  uint16_t year, uint8_t month, uint8_t mday, uint8_t hour, int8_t timeZone);
+bool dstActiveUtcEU (uint16_t year, uint8_t month, uint8_t mday, uint8_t hour);
 
 /*
- * DST handling at the change of a local hour
- * Re-evaluates DST once per hour. After a change, re-evaluation is suspended
- * until local midnight: when DST ends, the local time falls back from 03:00
- * to 02:00, and evaluating 02:00 again would switch DST back on.
- * dstActive:   current DST status, updated in place
- * dstAdjusted: guard flag, updated in place
- * Returns true if the DST status has changed.
+ * Check if DST follows the EU rule automatically
+ * dstEnabled: Settings.dstEnabled (2 = automatic)
+ * timeZone:   only the EU time zones 0..2 are supported
  */
-bool dstOnHourChange (bool *dstActive, bool *dstAdjusted, bool autoEnabled,
-                      uint16_t year, uint8_t month, uint8_t mday, uint8_t hour, int8_t timeZone);
+bool dstAutoEU (int8_t dstEnabled, int8_t timeZone);
 
 /*
  * Check if a screen blanking profile is active

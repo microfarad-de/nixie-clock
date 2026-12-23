@@ -4,7 +4,7 @@
 # DCF77 sets Saturday 2026-03-28 01:5x CET, the day before the spring DST
 # change. The time is then set by hand to 03:58 and the date to Sunday the
 # 29th, after the change: setting a time or date re-evaluates DST
-# (dstAutoAdjustEU) and stores local time - (time zone + DST) as UTC
+# (dstFromLocalTime) and stores local time - (time zone + DST) as UTC
 # (convertToUtcTime). Only the date setting crosses the change, so no hour
 # change re-evaluates DST before 04:00. Long mode opens SET_HOUR; mode steps through
 # hour, minute, second, day, month, year, calendar week; plus/minus change the

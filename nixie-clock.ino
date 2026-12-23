@@ -336,7 +336,8 @@ uint8_t weekDay (void);
 int8_t calendarWeek (void);
 uint8_t calendarWeekValidate (void);
 void settingsMenu (void);
-bool dstAutoAdjustEU (void);
+void dstFromLocalTime (void);
+void dstFromSystemTime (void);
 int8_t getDstOffset (void);
 
 
@@ -490,7 +491,7 @@ void setup() {
  * Arduino main loop
  ***********************************/
 void loop() {
-  static bool cppWasEnabled = false, blankWasEnabled = false, dstAdjusted = false;
+  static bool cppWasEnabled = false, blankWasEnabled = false;
   static int8_t hour = 0, lastHour = 0, minute = 0, wday = 0;
 
   // actions to be executed once every second
@@ -523,19 +524,6 @@ void loop() {
 
   Nixie.refresh (); // refresh the Nixie tube display
                     // refresh method is called many times across the code to ensure smooth display operation
-
-  // auto adjust daylight saving time
-  // after a change, dstAdjusted suspends re-evaluation until midnight (prevents the October flip-back)
-  if (hour != lastHour) {
-    dstOnHourChange (&G.dstActive, &dstAdjusted, Settings.dstEnabled == 2,
-                     G.localTm->tm_year + 1900, G.localTm->tm_mon, G.localTm->tm_mday, hour, Settings.timeZone);
-    PRINT (F("[loop] dstActive="));
-    PRINT (G.dstActive, DEC);
-    PRINT (F(" dstAdjusted="));
-    PRINTLN (dstAdjusted, DEC);
-  }
-
-  Nixie.refresh ();
 
   // enable cathode poisoning prevention effect at a preset hour
   if (Settings.cathodePoisonPrevent == 1 && hour == Settings.cppStartHr && G.menuState != SET_HOUR) {
@@ -816,19 +804,33 @@ void timerCallback (bool start) {
 
 
 /***********************************
- * Re-evaluate the EU daylight saving time status
- * of the current local time
- * Returns true if the DST status has changed
+ * Update the EU daylight saving time status
+ * from the local time entered by the user
  ***********************************/
-bool dstAutoAdjustEU (void) {
-  bool changed = dstUpdateEU (&G.dstActive, Settings.dstEnabled == 2,
-                              G.localTm->tm_year + 1900, G.localTm->tm_mon, G.localTm->tm_mday,
-                              G.localTm->tm_hour, Settings.timeZone);
+void dstFromLocalTime (void) {
+  if (dstAutoEU (Settings.dstEnabled, Settings.timeZone)) {
+    G.dstActive = dstActiveEU (G.localTm->tm_year + 1900, G.localTm->tm_mon, G.localTm->tm_mday,
+                               G.localTm->tm_hour, Settings.timeZone);
+  }
+}
+/*********/
 
-  PRINT (F("[dstAutoAdjustEU] dstActive="));
-  PRINTLN (G.dstActive, DEC);
 
-  return changed;
+
+/***********************************
+ * Update the EU daylight saving time status
+ * from the system time (UTC)
+ ***********************************/
+void dstFromSystemTime (void) {
+  tm *utc;
+
+  // keep the entered local time while the user is setting the time or date
+  if (G.menuState >= SET_HOUR) return;
+
+  if (dstAutoEU (Settings.dstEnabled, Settings.timeZone)) {
+    utc = gmtime (&G.systemTime);  // uses the same buffer as G.localTm
+    G.dstActive = dstActiveUtcEU (utc->tm_year + 1900, utc->tm_mon, utc->tm_mday, utc->tm_hour);
+  }
 }
 /*********/
 
@@ -1061,6 +1063,7 @@ void updateDigits () {
   cli();
   G.systemTime = time (NULL);  // get the current time
   sei();
+  dstFromSystemTime ();
   locTime   = convertToLocalTime (G.systemTime);
   G.localTm = localtime (&locTime);
 
@@ -1294,7 +1297,7 @@ void reorderMenu (int8_t menuIdx) {
   EXPR; \
   valU8 = month_length (t->tm_year, t->tm_mon + 1); \
   if (t->tm_mday > valU8 ) t->tm_mday = valU8; \
-  dstAutoAdjustEU(); \
+  dstFromLocalTime (); \
   sysTime = mktime (t); \
   sysTime = convertToUtcTime (sysTime); \
   set_system_time (sysTime); \

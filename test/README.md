@@ -26,7 +26,7 @@ The submodule is a fork of upstream simavr, `github.com/microfarad-de/simavr`, b
 - Framework: `test.h` (`TEST`, `CHECK`, `CHECK_EQ`), runner `main.cpp`, one `test_<area>.cpp` per area, picked up by wildcard.
 - `make -C test unit FILTER=dst` runs only tests whose name contains `dst`.
 - `reference.h` holds verbatim copies of the pre-refactor firmware logic (commit `fae7b73`) as oracles; tests compare `ClockLogic` against them exhaustively. Do not change behavior there. These prove the refactoring kept the behavior, including any mistakes in the original.
-- Independent oracles, so that a wrong rule cannot agree with itself: the host's time zone database (`Europe/London`, `Europe/Berlin`, `Europe/Helsinki` for time zones 0-2) checks `dstActiveEU` for every hour 2000-2099, and the host C library (`gmtime_r`) checks `dayOfWeek` and `lastSundayOfMonth` for every day 1970-2199.
+- Independent oracles, so that a wrong rule cannot agree with itself: the host's time zone database (`Europe/London`, `Europe/Berlin`, `Europe/Helsinki` for time zones 0-2) checks `dstActiveUtcEU` and `dstActiveEU` for every hour 2000-2099, and the host C library (`gmtime_r`) checks `dayOfWeek` and `lastSundayOfMonth` for every day 1970-2199.
 - Prefer such independent oracles (standards, system libraries, hand-computed values) for new logic; when behavior changes on purpose, an equivalence test against `reference.h` has to go, the independent checks stay.
 - UBSan turns signed overflow into a test failure: `dcf_delta_ms_is_exact` fails on the old int32 `delta * 1000 + ms` in `syncToDcf` (the clock is ~25 years off after a cold start). That fix changes no observable behavior on the AVR (the overflow wrapped the same way for both frames), so no scenario can show it.
 
@@ -99,7 +99,8 @@ FAIL  dst_spring.scn (simulated 245 s in 24.0 s)
 | `dcf_reject.scn` | frames with bad parity leave the time unchanged; a valid signal afterwards syncs |
 | `dcf_false.scn` | false positives (wrong time, valid parity): a single wrong frame, two wrong frames that disagree, and a wrong frame during a cold start never set the time |
 | `dst_spring.scn` | 2026-03-29: 02:00 CET becomes 03:00 CEST |
-| `dst_autumn.scn` | 2026-10-25: 03:00 CEST becomes 02:00 CET, no flip-back (the `dstAdjusted` guard) |
+| `dst_autumn.scn` | 2026-10-25: 03:00 CEST becomes 02:00 CET at the very second, no flip-back |
+| `dst_setting.scn` | automatic DST switched on minutes before the October change: CEST at once, CET at the change |
 | `menu_date.scn` | plus/minus cycle time, date, week, alarm display; 60 s menu timeout |
 | `set_time.scn` | manual time and date setting: hour/minute wrap, seconds reset, day wrap, day clamped to the month length, calendar week adjustment; DST re-evaluated by the date setting (no jump at the next hour change); a DCF77 resync at the next full hour after a manual change |
 | `set_time_edges.scn` | limits and wraps of the manual setting: hour minus 00 -> 23, seconds >= 30 round up, day minus wraps to the month length, month minus January -> December, year held at 2001 and 2130 (accelerated scrolling), day clamped to 29 in a leap year, calendar week held at 1 and 53 |

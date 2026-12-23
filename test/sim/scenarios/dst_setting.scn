@@ -1,0 +1,59 @@
+# Automatic DST switched on (setting 1.2) minutes before the October change
+#
+# The time is set by hand (no DCF77) to Sunday 2003-10-26 01:55 with DST off,
+# i.e. 00:55 UTC. Switching to automatic DST must show 02:55 CEST at once and
+# fall back to 02:00 CET five minutes later.
+
+run 1s
+setting blankScreenMode2 0
+setting cathodePoisonPrevent 0
+setting dstEnabled 0
+reboot
+run 2s
+expect display 01:00:0?          # Monday 2001-01-01
+
+press mode 800ms                 # hour: 01
+press mode                       # minute
+press minus
+press minus
+press minus
+press minus
+press minus
+run until display 01:55:?? max 1s
+press mode                       # second
+press mode                       # day
+press minus                      # 31
+press minus
+press minus
+press minus
+press minus
+press minus                      # 26
+press mode                       # month
+press minus                      # 12
+press minus
+press minus                      # 10
+press mode                       # year
+press plus
+press plus                       # 2003
+run until display 26:10:03 max 1s
+press mode 800ms                 # date display
+press mode                       # time display
+expect display 01:55:??
+
+press mode                       # stopwatch
+press mode                       # countdown timer
+press mode                       # service display
+press mode 800ms                 # settings: 1.1
+press mode                       # 1.2
+run until display 12:--:00 max 1s
+press minus                      # wraps to 2: automatic
+run until display 12:--:02 max 1s
+press mode 800ms                 # time display
+run 1s
+expect display 02:55:??          # CEST at once
+
+run until display 02:59:59 max 5min
+run 1300ms
+expect display 02:00:00          # 01:00 UTC: CET
+run 5s
+expect display 02:00:0?
