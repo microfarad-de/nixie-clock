@@ -1,0 +1,20 @@
+# No nightly calibration sync shortly after a cold start
+#
+# The calibration is pending after the first sync, but 03:00 comes only 18 min
+# later: too short for a precise calibration, so the clock waits for the next
+# night (see long/accuracy.scn).
+
+run 1s
+setting cathodePoisonPrevent 0
+setting blankScreenMode 0
+setting blankScreenMode2 0
+reboot
+dcf 2026-12-15 01:40:00 UTC           # Tuesday 02:40 CET
+run 60050ms                           # 50 ms into a pulse
+expect comma 1 on                     # syncing
+run until display 02:4?:?? max 4min
+run until display 03:00:05 max 20min
+run 50ms                              # 50 ms into a pulse
+expect comma 1 off                    # no sync
+run 1s
+expect comma 1 off

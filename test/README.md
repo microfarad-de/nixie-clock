@@ -6,7 +6,7 @@ Two layers, both run from the command line on the Mac:
 |---|---|---|---|---|
 | Unit | `ClockLogic.cpp` compiled for the host with `g++`, ASan and UBSan | `make test-unit` | `make -C test unit` | ~2 s |
 | System (simulation) | the firmware ELF, unmodified, on a simulated ATmega328P (simavr) with simulated buttons, DCF77 receiver, tubes, power and EEPROM: scenarios in `sim/scenarios/` | `make test-sim` | `make -C test system` | ~4 min |
-| System, long | same, slow scenarios in `sim/scenarios/long/`: crystal drift calibration, accuracy over 6 simulated hours, the 30 min alarm timeout and the stopwatch limit of 1:59:59.9 | `make test-sim-long` | `make -C test system-long` | ~45 min |
+| System, long | same, slow scenarios in `sim/scenarios/long/`: crystal drift calibration, calibration in the first night and accuracy over 6 simulated hours, the 30 min alarm timeout and the stopwatch limit of 1:59:59.9 | `make test-sim-long` | `make -C test system-long` | ~2 h |
 
 `make test` in the repository root runs unit and system (not long). The root simulation targets build the firmware first; the `make -C test` ones test whatever ELF is in `build-pro-16MHzatmega328/`, so run `make` first after changing firmware code. Options such as `SCENARIOS`, `VERBOSE` and `FILTER` (below) work with both.
 
@@ -19,7 +19,7 @@ brew install libelf
 
 That is all: simavr is built from the submodule, and its source bundles the AVR register headers for its chip models, so no AVR toolchain is needed for it (the firmware itself is built with the Arduino IDE's avr-gcc as usual). A Homebrew `simavr` package is not needed and not used. Without a Homebrew avr-gcc, simavr's Makefile prints "Please install avr-gcc"; that warning is harmless here (avr-gcc is only needed for simavr's own example firmware, which is not built).
 
-The submodule is a fork of upstream simavr, `github.com/microfarad-de/simavr`, branch `timer-fixes`: upstream master plus two timer fixes (one commit each, the commit messages explain them). Upstream simavr runs phase correct PWM timers (TimerOne, TimerTwo) at twice the real interrupt rate, so the clock would run 2x fast, and it misses the immediate tick after a timer restart that the DCF77 sync relies on. `test/Makefile` copies the submodule to `test/build/simavr` (so the build output stays out of the submodule) and builds `libsimavr.a` there; it rebuilds when a simavr source file changes, e.g. after `git submodule update`.
+The submodule is a fork of upstream simavr, `github.com/microfarad-de/simavr`, branch `timer-fixes`: upstream master plus timer fixes (one commit each, the commit messages explain them). Upstream simavr runs phase correct PWM timers (TimerOne, TimerTwo) at twice the real interrupt rate, so the clock would run 2x fast, and it misses the immediate tick after a timer restart that the DCF77 sync relies on. `test/Makefile` copies the submodule to `test/build/simavr` (so the build output stays out of the submodule) and builds `libsimavr.a` there; it rebuilds when a simavr source file changes, e.g. after `git submodule update`.
 
 ## Unit tests
 
@@ -98,6 +98,7 @@ FAIL  dst_spring.scn (simulated 245 s in 24.0 s)
 | `dcf_sync.scn` | DCF77 sets the time on the second complete frame; the comma of tube 1 follows the pulses while syncing and goes off after; the display matches DCF77 to the second |
 | `dcf_reject.scn` | frames with bad parity leave the time unchanged; a valid signal afterwards syncs |
 | `dcf_false.scn` | false positives (wrong time, valid parity): a single wrong frame, two wrong frames that disagree, and a wrong frame during a cold start never set the time |
+| `dcf_calib_wait.scn` | no nightly calibration sync when 03:00 comes less than 12 h after the cold start sync |
 | `dst_spring.scn` | 2026-03-29: 02:00 CET becomes 03:00 CEST |
 | `dst_autumn.scn` | 2026-10-25: 03:00 CEST becomes 02:00 CET at the very second, no flip-back |
 | `dst_setting.scn` | automatic DST switched on minutes before the October change: CEST at once, CET at the change |
@@ -131,7 +132,7 @@ FAIL  dst_spring.scn (simulated 245 s in 24.0 s)
 | `nightly_eeprom.scn` | the 01:00 write-back saves settings changed outside the settings menu |
 | `long/calibration.scn` | a crystal 200 ppm fast is measured over 30+ min between two syncs and `timerPeriod` is corrected by about +12,800 |
 | `long/drift_settled.scn` | after the calibration the clock stays in step for an hour and the next sync keeps `timerPeriod` within ±100 (1.6 ppm) of the ideal value |
-| `long/accuracy.scn` | a calibrated clock runs 6 h without a sync and stays within 90 ms of DCF77 |
+| `long/accuracy.scn` | after a cold start the clock syncs and calibrates at 03:00 of the next night, 12.6 h later, and is still within 15 ms of DCF77 after 6 h without a sync |
 | `long/alarm_timeout.scn` | an alarm nobody stops ends after 30 min and does not ring again |
 | `long/stopwatch_cap.scn` | the stopwatch marks the hour (comma on tube 4) and stops at 1:59:59.9 (2 simulated hours) |
 
@@ -204,7 +205,7 @@ A bug fix in firmware behavior (not only `ClockLogic`) gets a scenario that fail
 ### Known simulation limits
 
 - `Settings_t` field offsets are hard-coded in `sim/board.c`; update them when the struct changes (`setting` fails if the reset code is not at its offset).
-- Timer behavior that upstream simavr gets wrong and the fork's `timer-fixes` branch fixes: phase correct PWM periods (2x too fast), the immediate overflow after stopping a timer, writing TCNT = 0 and starting it (which `syncToDcf` relies on; checked on hardware), and timers switched off in the power reduction register (PRR) still raising interrupts (Timer1 kept counting in deep sleep, `millis()` in power save). Upstream fixed the unmapped Timer2 modes 1 and 5 itself (2026-08). Other simavr behavior is upstream's.
+- Timer behavior that upstream simavr gets wrong and the fork's `timer-fixes` branch fixes: phase correct PWM periods (2x too fast), the immediate overflow after stopping a timer, writing TCNT = 0 and starting it (which `syncToDcf` relies on; checked on hardware), the counter value lost when a timer is stopped and started (which `setPeriod` does; the calibrated clock lost 1.4 ppm), and timers switched off in the power reduction register (PRR) still raising interrupts (Timer1 kept counting in deep sleep, `millis()` in power save). Upstream fixed the unmapped Timer2 modes 1 and 5 itself (2026-08). Other simavr behavior is upstream's.
 - A timer switched off in PRR keeps its phase in the simulation (no events, but the counter is not frozen as on the chip): after it is switched on again, its next tick can come up to one period earlier or later than on hardware.
 - Sleep modes do not stop clocks in simavr; the firmware switches its timers off in PRR anyway, which is modeled.
 - Checks exactly on a second boundary race the tick (the display updates a few ms after it): check mid-second, e.g. `run 3500ms` instead of `run 3s` after starting a signal at a full second.

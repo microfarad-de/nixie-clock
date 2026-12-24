@@ -1,26 +1,33 @@
-# Long-term accuracy: a calibrated clock runs 6 hours without any DCF77 sync
-# and stays in step with the transmitted time
+# First calibration in the night after a cold start, over a long interval
 #
-# The crystal is 150 ppm slow: uncalibrated it would lose 3.2 s in 6 h. The
-# calibration (32 min between two syncs, offset measured in ms) is accurate to
-# about 1 ppm = 22 ms in 6 h.
+# The sync after power-up only sets the time. The next one follows at 03:00 of
+# the next night (at least 12 h later) instead of on Sunday, and calibrates.
+# Over 12.6 h the offset measured in ms gives a correction accurate to about
+# 0.02 ppm, so the clock then keeps the time for hours.
+#
+# Needs the timer to keep its counter while it is stopped (timer fix in the
+# simavr fork): without it the clock loses about 30 ms in 6 h.
+#
+# The crystal is 150 ppm slow: the right timerPeriod is
+# 64,000,000 * 0.99985 = 63,990,400.
 
 run 1s
 setting cathodePoisonPrevent 0
 setting blankScreenMode 0
 setting blankScreenMode2 0
 reboot
-dcf 2026-12-14 09:00:00 UTC drift -150
-run until display 10:0?:?? max 4min   # first sync: cold start, no calibration
-run 32min
-expect accuracy -400 -250             # the crystal loses 0.3 s
-
-press plus                            # date display
-press plus 800ms                      # long plus: start a DCF77 sync now
-press mode                            # time display
-run 3min                              # second sync: calibrates
-expect comma 1 off                    # synced, reception paused
+dcf 2026-12-14 13:20:00 UTC drift -150   # Monday 14:20 CET
+run until display 14:2?:?? max 4min   # first sync: cold start, no calibration
 expect accuracy -40 0
 
+run until display 02:59:00 max 13h
+expect accuracy -7200 -6400           # 150 ppm over 12.6 h: 6.8 s late
+run until display 03:04:00 max 6min   # nightly sync: calibrates
+expect comma 1 off                    # synced, reception paused
+expect accuracy -15 5
+
 run 6h
-expect accuracy -90 50
+expect accuracy -15 5
+power off                             # powerSave() writes the settings to EEPROM
+run 2s
+expect setting timerPeriod 63990350 63990450

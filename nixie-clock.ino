@@ -155,6 +155,7 @@
 #define SETTINGS_LUT_SIZE      16            // size of the settings lookup table
 #define DCF_SYNC_HOUR          3             // DCF sync hour (0..23)
 #define DCF_SYNC_WDAY          0             // DCF sync day of week (0..6)
+#define DCF_CALIB_MIN_HOURS    12            // minimum time since the last DCF sync for an additional calibration sync (hours)
 #ifdef DEBUG_VALUES
   #define NUM_DEBUG_VALUES     3             // total number of debug values shown in the service menu
   #define NUM_DEBUG_DIGITS     7             // number of digits for the debug values shown in the service menu
@@ -279,6 +280,7 @@ struct G_t {
   time_t   lastDcfSyncTime       = 0;          // stores the time of last successful DCF77 synchronizaiton
   tm       lastDcfSyncTm         = { 0 };      // local time of the last successful DCF77 synchronization as a tm structure
   bool     manuallyAdjusted      = true;       // prevent crystal drift compensation if clock was manually adjusted
+  bool     calibrationPending    = true;       // the last DCF77 synchronization did not calibrate the crystal drift
   bool     dcfSyncActive         = false;      // enable/disable DCF77 synchronization
   bool     cppEffectEnabled      = false;      // Nixie digit cathod poison prevention effect is triggered every x seconds (avoids cathode poisoning)
   uint32_t secTickMsStamp        = 0;          // millis() at the last second tick, used for accurate crystal drift compensation
@@ -514,8 +516,10 @@ void loop() {
       G.dcfSyncActive = true;
     }
     // Weekly sync  - long sync interval is required for accurate timebase calibration
-    else {
-      if (hour == DCF_SYNC_HOUR && wday == DCF_SYNC_WDAY) {
+    // Nightly sync - as long as the calibration is pending
+    else if (hour == DCF_SYNC_HOUR) {
+      if (wday == DCF_SYNC_WDAY ||
+          (G.calibrationPending && G.systemTime - G.lastDcfSyncTime >= DCF_CALIB_MIN_HOURS * (uint32_t)ONE_HOUR)) {
         G.dcfSyncActive = true;
       }
     }
@@ -936,7 +940,8 @@ void syncToDcf (void) {
       G.dcfSyncActive   = false;      // pause DCF77 reception
 
       // calibrate timer1 to compensate for crystal drift
-      if (calibrationAllowed (delta, timeSinceLastSync, G.manuallyAdjusted, coldStart)) {
+      G.calibrationPending = !calibrationAllowed (delta, timeSinceLastSync, G.manuallyAdjusted, coldStart);
+      if (!G.calibrationPending) {
         timerCalibrate (timeSinceLastSync, (int32_t)deltaMs);  // |delta| < 60 s here
       }
 
