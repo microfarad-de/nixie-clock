@@ -21,7 +21,9 @@ else
   sed -i -e "s/.* * Version:.*/ * Version: $version/" "$dir_name.ino"
   sed -i -e "s/.* * Date:.*/ * Date:    $(date '+%B %d, %Y')/" "$dir_name.ino"
   rm -rf "$dir_name.ino-e"
-  cd .. && zip -r "$dir_name/$dir_name-$version-full.zip" "$dir_name" -x '*.git*' '*.vscode*' '*.claude*' '*private*' '*build-*' '*.DS_Store*'
+  # the last four patterns are the build output of simavr
+  cd .. && zip -r "$dir_name/$dir_name-$version-full.zip" "$dir_name" -x '*.git*' '*.vscode*' '*.claude*' '*private*' '*build-*' '*.DS_Store*' \
+    '*/obj-*' '*/run_avr' '*/sim_core_config.h' '*/sim_core_decl.h'
 fi
 
 exit 0

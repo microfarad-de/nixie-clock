@@ -42,7 +42,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * Version: 5.3.2
- * Date:    December 23, 2026
+ * Date:    December 24, 2026
  */
 #define VERSION_MAJOR 5  // Major version
 #define VERSION_MINOR 3  // Minor version
