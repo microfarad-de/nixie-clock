@@ -1,0 +1,68 @@
+# Settings 2.1 (DCF77 sync) and 2.2 (signal indicator) switched off in the menu
+#
+# 2.1 = 0: no sync after power-up and none at the full hour after a manual
+# change, although the signal is good. A sync started by hand still works.
+# 2.2 = 0: the comma of tube 1 stays lit while syncing instead of following the
+# pulses.
+
+run 1s
+setting cathodePoisonPrevent 0
+setting blankScreenMode 0
+setting blankScreenMode2 0
+reboot
+run 2s
+press mode                       # stopwatch
+press mode                       # countdown timer
+press mode                       # service display
+press mode 800ms                 # settings: 1.1
+press mode                       # 1.2
+press mode                       # 1.3
+press mode                       # 1.4
+press mode
+run until display 21:--:01 max 1s
+press plus                       # wraps to 0
+run until display 21:--:00 max 1s
+press mode
+run until display 22:--:01 max 1s
+press minus
+run until display 22:--:00 max 1s
+press mode 800ms                 # time display
+power off                        # powerSave() writes the settings to EEPROM
+run 2s
+expect setting dcfSyncEnabled 0
+expect setting dcfSignalIndicator 0
+power on
+reboot
+
+# no sync after power-up
+run 1s
+dcf 2026-12-14 17:00:00 UTC      # Monday 18:00 CET
+expect comma 1 off
+run 4min
+expect display 01:04:0?          # still the boot time
+expect comma 1 off
+
+# no sync at the full hour after a manual change
+press mode 800ms                 # hour
+press mode                       # minute
+press minus
+press minus
+press minus
+press minus
+press minus
+press minus                      # 58
+run until display 01:58:?? max 1s
+press mode 800ms                 # time display
+run until display 02:00:00 max 3min
+run 4min
+expect display 02:04:0?
+expect comma 1 off
+
+# started by hand, without the pulses on the comma
+press plus                       # date display
+press plus 800ms                 # long plus: start a sync
+press mode                       # time display
+expect comma 1 solid
+run until display 18:1?:?? max 4min
+run 2s
+expect comma 1 off               # synced

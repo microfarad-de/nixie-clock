@@ -1,0 +1,88 @@
+# Preset hours changed in the menu: blanking profile 2 (4.2 start, 4.3 finish)
+# and cathode poisoning prevention (5.1 = 1, 5.2 hour)
+#
+# From the boot time 01:00: profile 2 is moved from 02-05 to 01-02, so the
+# display is dark until 02:00. Only then is the effect switched on and moved from
+# 04 to 02, because it would light a blanked display.
+
+run 1s
+setting blankScreenMode 0
+setting cathodePoisonPrevent 0
+reboot
+run 2s
+press mode 800ms                 # hour
+press mode                       # minute
+press minus
+press minus                      # 58
+run until display 01:58:?? max 1s
+press mode 800ms                 # time display
+
+press mode                       # stopwatch
+press mode                       # countdown timer
+press mode                       # service display
+press mode 800ms                 # settings: 1.1
+press mode                       # 1.2
+press mode                       # 1.3
+press mode                       # 1.4
+press mode                       # 2.1
+press mode                       # 2.2
+press mode                       # 3.1
+press mode                       # 3.2
+press mode                       # 3.3
+press mode
+run until display 41:--:01 max 1s   # every day
+press mode
+run until display 42:--:02 max 1s
+press minus
+run until display 42:--:01 max 1s   # start 01
+press mode
+run until display 43:--:05 max 1s
+press minus
+press minus
+press minus
+run until display 43:--:02 max 1s   # finish 02
+press mode 800ms                 # time display
+
+run 1s
+expect display ------            # inside the new window
+run until display 02:00:0? max 3min  # finish hour: display on
+run 10s
+expect display 02:00:1?
+expect comma 3 off               # no effect yet
+
+press mode                       # stopwatch
+press mode                       # countdown timer
+press mode                       # service display
+press mode 800ms                 # settings: 1.1
+press mode                       # 1.2
+press mode                       # 1.3
+press mode                       # 1.4
+press mode                       # 2.1
+press mode                       # 2.2
+press mode                       # 3.1
+press mode                       # 3.2
+press mode                       # 3.3
+press mode                       # 4.1
+press mode                       # 4.2
+press mode                       # 4.3
+press mode
+run until display 51:--:00 max 1s
+press plus
+run until display 51:--:01 max 1s   # at a preset hour
+press mode
+run until display 52:--:04 max 1s
+press minus
+press minus
+run until display 52:--:02 max 1s   # hour 02
+press mode 800ms                 # time display
+
+# the effect runs for about 4 s at every full 10 s of the hour
+run until display 02:00:55 max 1min
+expect comma 3 off
+run 5500ms                       # 02:01:00.5
+expect comma 0 on
+expect comma 3 on
+expect comma 5 on
+run 4s
+expect display 02:01:0?
+expect comma 3 off

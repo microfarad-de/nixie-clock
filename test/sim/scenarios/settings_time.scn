@@ -1,0 +1,37 @@
+# Settings 1.2 = 1 (daylight saving time always on) and 1.3 = 7 (the calendar
+# week starts on Sunday), changed in the menu
+#
+# Sunday 2026-12-13 is the last day of week 50 when weeks start on Monday, and
+# the first day of week 51 when they start on Sunday.
+
+run 1s
+setting cathodePoisonPrevent 0
+reboot
+run 1s
+dcf 2026-12-13 11:00:00 UTC
+run until display 12:0?:?? max 4min   # CET
+nodcf
+press plus                       # date display
+press plus                       # week display
+expect display -7:--:50
+press mode                       # time display
+
+press mode                       # stopwatch
+press mode                       # countdown timer
+press mode                       # service display
+press mode 800ms                 # settings: 1.1
+press mode
+run until display 12:--:02 max 1s
+press minus                      # 1: always on
+run until display 12:--:01 max 1s
+press mode
+run until display 13:--:01 max 1s
+press minus                      # wraps to 7: Sunday
+run until display 13:--:07 max 1s
+press mode 800ms                 # time display
+run 1s
+expect display 13:0?:??          # one hour ahead in winter
+press plus
+expect display 13:12:26          # the date does not change
+press plus
+expect display -7:--:51

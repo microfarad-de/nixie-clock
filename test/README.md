@@ -106,6 +106,9 @@ FAIL  dst_spring.scn (simulated 245 s in 24.0 s)
 | `set_time.scn` | manual time and date setting: hour/minute wrap, seconds reset, day wrap, day clamped to the month length, calendar week adjustment; DST re-evaluated by the date setting (no jump at the next hour change); a DCF77 resync at the next full hour after a manual change |
 | `set_time_edges.scn` | limits and wraps of the manual setting: hour minus 00 -> 23, seconds >= 30 round up, day minus wraps to the month length, month minus January -> December, year held at 2001 and 2130 (accelerated scrolling), day clamped to 29 in a leap year, calendar week held at 1 and 53 |
 | `settings_menu.scn` | settings editor via the service display: all 16 settings in order, wrap at both limits, negative values (comma), drift correction, auto brightness and boost toggles; a changed time zone applies at once; values reach the EEPROM |
+| `settings_dcf.scn` | DCF77 sync switched off (2.1): none after power-up or at the full hour, but a manual start works; signal indicator off (2.2): the comma stays lit while syncing |
+| `settings_time.scn` | daylight saving time always on (1.2 = 1) and calendar weeks starting on Sunday (1.3 = 7) |
+| `settings_hours.scn` | changed hours of blanking profile 2 (4.2, 4.3) and of the cathode poisoning prevention (5.1, 5.2) take effect |
 | `blinking.scn` | the digits being set blink and light up at once on a button press; the display blinks once when a long press leaves a setting, starts/stops/resets the countdown or resets the stopwatch, not when it opens a setting or changes the brightness |
 | `alarm_set.scn` | alarm time and day mode set in the menu (all modes, both directions); on a Saturday a weekdays alarm stays silent and a weekends alarm rings; long plus stops it; values reach the EEPROM |
 | `alarm_corrupt.scn` | out-of-range alarm settings in EEPROM are repaired at boot; long plus toggles the alarm on (repaired last mode) and off |
